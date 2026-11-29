@@ -28,6 +28,7 @@ public final class Fonts {
     private static final Map<Integer, UiFont> CACHE = new HashMap<>();
     private static Provider provider;
     private static String source = "none";
+    private static int ttfAttempts;
 
     private Fonts() {
     }
@@ -40,10 +41,16 @@ public final class Fonts {
             provider = SkijaFonts.provider();
             source = "Skija (Inter)";
         } catch (Throwable t) {
-            // No Skija classes, no native, or a broken typeface: Minecraft's
-            // font keeps the interface usable instead of failing the whole mod.
-            provider = VanillaFonts.provider();
-            source = "Minecraft font";
+            // No Skija classes, no native, or a broken typeface. Minecraft's own
+            // text engine still draws the bundled Inter faces, so the fallback
+            // keeps the same typography.
+            if (MinecraftFont.available()) {
+                provider = VanillaFonts.ttfProvider();
+                source = "Minecraft TTF (Inter)";
+            } else {
+                provider = VanillaFonts.provider();
+                source = "Minecraft font";
+            }
         }
         CACHE.clear();
     }
@@ -65,8 +72,25 @@ public final class Fonts {
         return provider instanceof SkijaFonts;
     }
 
+    /**
+     * Minecraft's font manager is still loading during client init, so the TTF
+     * probe keeps retrying for a while after the first decision.
+     */
+    private static synchronized void upgradeToTtf() {
+        if (!(provider instanceof VanillaFonts) || ttfAttempts > 400) {
+            return;
+        }
+        ttfAttempts++;
+        if (MinecraftFont.available()) {
+            provider = VanillaFonts.ttfProvider();
+            source = "Minecraft TTF (Inter)";
+            CACHE.clear();
+        }
+    }
+
     public static UiFont font(Weight weight, float size) {
         load();
+        upgradeToTtf();
         int key = (weight.ordinal() << 16) | (int) (size * 100f);
         UiFont cached = CACHE.get(key);
         if (cached == null) {

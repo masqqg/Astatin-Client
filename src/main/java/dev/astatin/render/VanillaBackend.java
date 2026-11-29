@@ -1,7 +1,11 @@
 package dev.astatin.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuSampler;
 import dev.astatin.theme.Fonts;
+import dev.astatin.theme.MinecraftFont;
 import dev.astatin.theme.VanillaFont;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -15,25 +19,50 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * Draws the client with Minecraft's own {@link GuiGraphics}. This is the path
  * used on systems where the Skija native library cannot be loaded (Android
  * launchers in particular), so the HUD, the menu and the title screen still work
- * there. The layout, colours and timings are the shared ones; only the
- * primitives differ: rounded shapes become scanline spans, gradients become
- * bands and Skia's blur filters become stacked translucent layers.
+ * there.
+ *
+ * Everything is drawn to look as close to the Skia path as the GUI pipeline
+ * allows: generated textures are uploaded with bilinear sampling so scaled
+ * artwork stays smooth, gradients are interpolated per two pixels instead of in
+ * visible bands, rounded corners carry fractional edge coverage and shadows are
+ * a real gaussian blur baked into a nine-slice texture.
  */
 public final class VanillaBackend implements UiBackend {
-    private static final int GRADIENT_STEPS = 96;
-    private static final int MAX_CACHED_TEXTURES = 24;
+    private static final int MAX_CACHED_TEXTURES = 48;
+    private static final int MAX_CACHED_SHAPES = 96;
     private static final float VANILLA_ASCENT = 7f;
+    /** Inter's ascender as a fraction of the em, used to place the baseline. */
+    private static final float INTER_ASCENT = 0.969f;
 
     private static final Map<String, NativeImage> RAW_IMAGES = new HashMap<>();
     private static final Map<String, Tex> TEXTURES = new HashMap<>();
+    private static final Map<String, Tex> SHAPES = new HashMap<>();
+    private static int generatedIds;
 
     /** A registered GUI texture together with the size of its pixels. */
     private record Tex(Identifier id, int width, int height) {
+    }
+
+    /**
+     * A dynamic texture that samples bilinearly. Minecraft registers GUI
+     * textures with nearest sampling, which turns every scaled photo into
+     * visible squares; the sampler lives on the texture, so replacing it makes
+     * the ordinary blit path smooth.
+     */
+    private static final class SmoothTexture extends DynamicTexture {
+        SmoothTexture(Supplier<String> name, NativeImage pixels) {
+            super(name, pixels);
+            GpuSampler smooth = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+            if (smooth != null) {
+                this.sampler = smooth;
+            }
+        }
     }
 
     private final GuiGraphics gui;
@@ -83,6 +112,33 @@ public final class VanillaBackend implements UiBackend {
         return image == null ? 0f : image.getHeight();
     }
 
+    private static Tex upload(String key, Map<String, Tex> cache, int limit, NativeImage pixels) {
+        Tex cached = cache.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        if (cache.size() >= limit) {
+            cache.clear();
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) {
+            return null;
+        }
+        try {
+            Identifier id = Identifier.fromNamespaceAndPath("astatin", "generated/ui_" + (generatedIds++));
+            DynamicTexture texture = new SmoothTexture(() -> "astatin " + key, pixels);
+            mc.getTextureManager().register(id, texture);
+            if (texture.getTextureView() == null) {
+                texture.upload();
+            }
+            Tex tex = new Tex(id, pixels.getWidth(), pixels.getHeight());
+            cache.put(key, tex);
+            return tex;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /**
      * Registers a cropped copy of the bundled artwork as a GUI texture. The
      * fallback path only needs whole-texture quads, so the cover crop is baked
@@ -101,46 +157,22 @@ public final class VanillaBackend implements UiBackend {
         int y1 = clamp(Math.round(v1 * h), 0, h);
         boolean whole = x0 == 0 && y0 == 0 && x1 == w && y1 == h;
         String key = path + "@" + (whole ? "full" : x0 + "," + y0 + "," + x1 + "," + y1);
-        Tex cached = TEXTURES.get(key);
-        if (cached != null) {
-            return cached;
-        }
-        if (TEXTURES.size() > MAX_CACHED_TEXTURES) {
-            TEXTURES.clear();
-        }
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null) {
-            return null;
-        }
-        try {
-            int cw = Math.max(1, x1 - x0);
-            int ch = Math.max(1, y1 - y0);
-            NativeImage pixels;
-            if (whole) {
-                pixels = source;
-            } else {
-                pixels = new NativeImage(NativeImage.Format.RGBA, cw, ch, false);
-                for (int y = 0; y < ch; y++) {
-                    for (int x = 0; x < cw; x++) {
-                        pixels.setPixel(x, y, source.getPixel(x0 + x, y0 + y));
-                    }
-                }
+        int cw = Math.max(1, x1 - x0);
+        int ch = Math.max(1, y1 - y0);
+        // Always hand a fresh RGBA copy to the texture: the decoder may return
+        // an RGB image, which the GUI upload path rejects, and the texture owns
+        // the pixels it is given.
+        NativeImage pixels = new NativeImage(NativeImage.Format.RGBA, cw, ch, false);
+        for (int y = 0; y < ch; y++) {
+            for (int x = 0; x < cw; x++) {
+                pixels.setPixel(x, y, source.getPixel(x0 + x, y0 + y));
             }
-            Identifier id = Identifier.fromNamespaceAndPath("astatin",
-                    "generated/ui_" + Integer.toHexString(key.hashCode()));
-            DynamicTexture texture = new DynamicTexture(() -> "astatin ui " + path, pixels);
-            mc.getTextureManager().register(id, texture);
-            if (texture.getTextureView() == null) {
-                texture.upload();
-            }
-            // The DynamicTexture owns its pixels from here on; the cached source
-            // image of a whole-texture draw must stay alive, which it does.
-            Tex tex = new Tex(id, cw, ch);
-            TEXTURES.put(key, tex);
-            return tex;
-        } catch (Throwable t) {
-            return null;
         }
+        Tex tex = upload(key, TEXTURES, MAX_CACHED_TEXTURES, pixels);
+        if (tex != null && tex.width() != cw) {
+            return new Tex(tex.id(), cw, ch);
+        }
+        return tex;
     }
 
     @Override
@@ -150,19 +182,22 @@ public final class VanillaBackend implements UiBackend {
         if (tex == null) {
             return;
         }
+        int tint = (Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f) << 24) | 0xFFFFFF;
+        blit(tex, l, t, r, b, 0, 0, tex.width(), tex.height(), tint);
+    }
+
+    /** Blits a region of a texture, given in texels, into a GUI rect. */
+    private void blit(Tex tex, float l, float t, float r, float b,
+                      int u, int v, int uWidth, int vHeight, int tint) {
         int x0 = ix(l);
         int y0 = iy(t);
         int x1 = ix(r);
         int y1 = iy(b);
-        if (x1 - x0 < 1 || y1 - y0 < 1) {
+        if (x1 - x0 < 1 || y1 - y0 < 1 || uWidth < 1 || vHeight < 1) {
             return;
         }
-        int tint = (Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f) << 24) | 0xFFFFFF;
-        // A textured blit, not fill(): a coloured rectangle carries no UVs and
-        // the GUI_TEXTURED pipeline would reject it.
-        gui.blit(RenderPipelines.GUI_TEXTURED, tex.id(), x0, y0, 0f, 0f,
-                x1 - x0, y1 - y0, tex.width(), tex.height(),
-                tex.width(), tex.height(), tint);
+        gui.blit(RenderPipelines.GUI_TEXTURED, tex.id(), x0, y0, u, v,
+                x1 - x0, y1 - y0, tex.width(), tex.height(), uWidth, vHeight, tint);
     }
 
     private static int clamp(int value, int min, int max) {
@@ -261,6 +296,12 @@ public final class VanillaBackend implements UiBackend {
         return (a << 24) | (argb & 0xFFFFFF);
     }
 
+    private int scaled(int argb, float coverage) {
+        int c = color(argb);
+        int a = (int) (((c >>> 24) & 0xFF) * Math.max(0f, Math.min(1f, coverage)));
+        return (a << 24) | (c & 0xFFFFFF);
+    }
+
     // -------------------------------------------------------- primitives
 
     @Override
@@ -315,20 +356,35 @@ public final class VanillaBackend implements UiBackend {
             gui.fill(x0, flatTop, x1, flatBottom, c);
         }
         for (int y = y0; y < Math.min(flatTop, y1); y++) {
-            float ins = inset(y + 0.5f, y0, y1, rad);
-            int left = Math.round(x0 + ins);
-            int right = Math.round(x1 - ins);
-            if (right > left) {
-                gui.fill(left, y, right, y + 1, c);
-            }
+            span(x0, x1, y, y0, y1, rad, argb);
         }
         for (int y = Math.max(flatBottom, y0); y < y1; y++) {
-            float ins = inset(y + 0.5f, y0, y1, rad);
-            int left = Math.round(x0 + ins);
-            int right = Math.round(x1 - ins);
-            if (right > left) {
-                gui.fill(left, y, right, y + 1, c);
-            }
+            span(x0, x1, y, y0, y1, rad, argb);
+        }
+    }
+
+    /**
+     * One rounded-rect scanline. Fractional coverage is added to the two edge
+     * pixels, which removes the staircase on the curves.
+     */
+    private void span(int x0, int x1, int y, int top, int bottom, float rad, int argb) {
+        float ins = inset(y + 0.5f, top, bottom, rad);
+        float leftEdge = x0 + ins;
+        float rightEdge = x1 - ins;
+        int left = (int) Math.ceil(leftEdge);
+        int right = (int) Math.floor(rightEdge);
+        if (right > left) {
+            gui.fill(left, y, right, y + 1, color(argb));
+        }
+        int leftPixel = (int) Math.floor(leftEdge);
+        float leftCoverage = 1f - (leftEdge - leftPixel);
+        if (leftPixel >= x0 && leftCoverage > 0.02f && right > leftPixel) {
+            gui.fill(leftPixel, y, leftPixel + 1, y + 1, scaled(argb, leftCoverage));
+        }
+        int rightPixel = (int) Math.floor(rightEdge);
+        float rightCoverage = rightEdge - rightPixel;
+        if (rightPixel < x1 && rightCoverage > 0.02f && rightPixel >= left) {
+            gui.fill(rightPixel, y, rightPixel + 1, y + 1, scaled(argb, rightCoverage));
         }
     }
 
@@ -356,7 +412,6 @@ public final class VanillaBackend implements UiBackend {
         }
         int flatTop = Math.round(y0 + rad);
         int flatBottom = Math.round(y1 - rad);
-        // straight vertical edges
         if (flatBottom > flatTop) {
             gui.fill(x0, flatTop, x0 + w, flatBottom, c);
             gui.fill(x1 - w, flatTop, x1, flatBottom, c);
@@ -451,7 +506,7 @@ public final class VanillaBackend implements UiBackend {
     public void circle(float cx, float cy, float radius, int argb) {
         float rx = radius * sx;
         float ry = radius * sy;
-        ovalRows(fx(cx), fy(cy), rx, ry, color(argb), Math.max(1, Math.round(Math.max(rx, ry) / 48f)));
+        ovalRows(fx(cx), fy(cy), rx, ry, color(argb), 1);
     }
 
     @Override
@@ -466,7 +521,7 @@ public final class VanillaBackend implements UiBackend {
         float cy = fy((t + b) * 0.5f);
         float rx = Math.max(0f, (r - l) * 0.5f * sx);
         float ry = Math.max(0f, (b - t) * 0.5f * sy);
-        ovalRows(cx, cy, rx, ry, color(argb), Math.max(1, Math.round(Math.max(rx, ry) / 48f)));
+        ovalRows(cx, cy, rx, ry, color(argb), 1);
     }
 
     @Override
@@ -500,7 +555,7 @@ public final class VanillaBackend implements UiBackend {
     @Override
     public void arc(float cx, float cy, float radius, float start, float sweep, boolean pie,
                     float lineWidth, int argb) {
-        int segments = Math.max(8, Math.round(Math.abs(sweep) / 11f));
+        int segments = Math.max(10, Math.round(Math.abs(sweep) / 7f));
         float previousX = 0f;
         float previousY = 0f;
         for (int i = 0; i <= segments; i++) {
@@ -540,7 +595,9 @@ public final class VanillaBackend implements UiBackend {
         float rad = Math.min(radiusPx(radius), Math.min(dx1 - dx0, dy1 - dy0) * 0.5f);
         boolean vertical = Math.abs(y1 - y0) >= Math.abs(x1 - x0);
         int span = vertical ? dy1 - dy0 : dx1 - dx0;
-        int steps = Math.max(2, Math.min(GRADIENT_STEPS, span));
+        // Two pixels per band keeps every step below one 8-bit level, so the
+        // gradient reads as a continuous ramp instead of stripes.
+        int steps = Math.max(2, Math.min(span / 2 + 1, 480));
         for (int i = 0; i < steps; i++) {
             int a = (vertical ? dy0 : dx0) + Math.round(span * (float) i / steps);
             int bb = (vertical ? dy0 : dx0) + Math.round(span * (float) (i + 1) / steps);
@@ -566,34 +623,140 @@ public final class VanillaBackend implements UiBackend {
         }
     }
 
+    /** A soft radial ramp baked once per colour pair and stretched bilinearly. */
     @Override
     public void radialGradient(float cx, float cy, float radius, int center, int edge) {
+        if (radius <= 0.5f) {
+            return;
+        }
         float rx = radius * sx;
         float ry = radius * sy;
         if (rx < 1f || ry < 1f) {
             return;
         }
-        int layers = radius > 240f ? 3 : 4;
-        int step = Math.max(1, Math.round(ry / 70f));
-        for (int i = layers; i >= 1; i--) {
-            float f = i / (float) layers;
-            int c = color(lerp(center, edge, 1f - f));
-            ovalRows(fx(cx), fy(cy), rx * f, ry * f, c, step);
+        int tint = (Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f) << 24) | 0xFFFFFF;
+        Tex tex = radialTexture(center, edge);
+        if (tex == null) {
+            int layers = 4;
+            int step = Math.max(1, Math.round(ry / 70f));
+            for (int i = layers; i >= 1; i--) {
+                float f = i / (float) layers;
+                int c = color(lerp(center, edge, 1f - f));
+                ovalRows(fx(cx), fy(cy), rx * f, ry * f, c, step);
+            }
+            return;
         }
+        blit(tex, fx(cx) - rx, fy(cy) - ry, fx(cx) + rx, fy(cy) + ry,
+                0, 0, tex.width(), tex.height(), tint);
+    }
+
+    private static Tex radialTexture(int center, int edge) {
+        String key = "radial:" + Integer.toHexString(center) + ":" + Integer.toHexString(edge);
+        Tex cached = SHAPES.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        int size = 128;
+        NativeImage pixels = new NativeImage(NativeImage.Format.RGBA, size, size, true);
+        float half = size * 0.5f;
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                float dx = (x + 0.5f - half) / half;
+                float dy = (y + 0.5f - half) / half;
+                float d = (float) Math.sqrt(dx * dx + dy * dy);
+                float t = Math.max(0f, Math.min(1f, d));
+                // smootherstep keeps the rim free of a visible hard edge
+                pixels.setPixel(x, y, lerp(center, edge, t * t * t * (t * (t * 6f - 15f) + 10f)));
+            }
+        }
+        return upload(key, SHAPES, MAX_CACHED_SHAPES, pixels);
+    }
+
+    // --------------------------------------------------------------- shadow
+
+    private static float roundedRectDistance(float x, float y, float l, float t, float r, float b,
+                                             float radius) {
+        float halfW = (r - l) * 0.5f;
+        float halfH = (b - t) * 0.5f;
+        float px = Math.abs(x - (l + r) * 0.5f) - halfW + radius;
+        float py = Math.abs(y - (t + b) * 0.5f) - halfH + radius;
+        float ax = Math.max(px, 0f);
+        float ay = Math.max(py, 0f);
+        return (float) Math.sqrt(ax * ax + ay * ay) + Math.min(Math.max(px, py), 0f) - radius;
+    }
+
+    /**
+     * A gaussian shadow of a rounded rect, baked as a nine-slice mask. The
+     * corners are drawn one to one and only the flat middle is stretched, so the
+     * blur stays smooth at any panel size.
+     */
+    private static Tex shadowTexture(float radius, float sigma) {
+        int ir = Math.max(1, Math.round(radius));
+        int is = Math.max(2, Math.round(sigma));
+        String key = "shadow:" + ir + ":" + is;
+        Tex cached = SHAPES.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        int pad = is * 3;
+        int corner = ir + pad;
+        int n = corner * 2 + 2;
+        NativeImage pixels = new NativeImage(NativeImage.Format.RGBA, n, n, true);
+        float spread = is * 2.6f;
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                float d = roundedRectDistance(x + 0.5f, y + 0.5f, pad, pad, n - pad, n - pad, ir);
+                float t = Math.max(0f, Math.min(1f, 0.5f - d / spread));
+                float a = t * t * (3f - 2f * t);
+                int v = Math.round(a * 255f);
+                pixels.setPixel(x, y, (v << 24) | 0xFFFFFF);
+            }
+        }
+        Tex tex = upload(key, SHAPES, MAX_CACHED_SHAPES, pixels);
+        if (tex != null && tex.width() != n) {
+            return new Tex(tex.id(), n, n);
+        }
+        return tex;
     }
 
     @Override
     public void shadow(float l, float t, float r, float b, float radius, float sigma, int argb) {
-        if (((argb >>> 24) & 0xFF) == 0) {
+        int a = color(argb);
+        if (((a >>> 24) & 0xFF) == 0) {
             return;
         }
-        // No blur filter here: a few expanding translucent rounded rects read as
-        // the same soft drop shadow at interface sizes.
-        int layers = 4;
-        for (int i = layers; i >= 1; i--) {
-            float grow = sigma * 0.45f * (i / (float) layers);
-            int faint = (((int) (((argb >>> 24) & 0xFF) * 0.32f)) << 24) | (argb & 0xFFFFFF);
-            roundRect(l - grow, t - grow + 1.5f, r + grow, b + grow + 1.5f, radius + grow, faint);
+        float s = Math.max(1.5f, Math.min(20f, sigma));
+        Tex tex = shadowTexture(radius, s);
+        if (tex == null) {
+            int layers = 4;
+            for (int i = layers; i >= 1; i--) {
+                float grow = s * 0.45f * (i / (float) layers);
+                int faint = (((int) (((a >>> 24) & 0xFF) * 0.32f)) << 24) | (a & 0xFFFFFF);
+                roundRect(l - grow, t - grow + 1.5f, r + grow, b + grow + 1.5f, radius + grow, faint);
+            }
+            return;
+        }
+        int pad = Math.round(s) * 3;
+        float dl = l - pad;
+        float dt = t - pad + 1.5f;
+        float dr = r + pad;
+        float db = b + pad + 1.5f;
+        int corner = Math.round(radius) + pad;
+        int n = tex.width();
+        int mid = n - corner * 2;
+        if (mid <= 0 || dr - dl < corner * 2 || db - dt < corner * 2) {
+            blit(tex, dl, dt, dr, db, 0, 0, n, n, a);
+            return;
+        }
+        float[] xs = {dl, dl + corner, dr - corner, dr};
+        float[] ys = {dt, dt + corner, db - corner, db};
+        int[] srcX = {0, corner, n - corner, n};
+        int[] srcY = {0, corner, n - corner, n};
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                blit(tex, xs[i], ys[j], xs[i + 1], ys[j + 1],
+                        srcX[i], srcY[j], srcX[i + 1] - srcX[i], srcY[j + 1] - srcY[j], a);
+            }
         }
     }
 
@@ -609,6 +772,20 @@ public final class VanillaBackend implements UiBackend {
         if (mcFont == null) {
             return;
         }
+        int c = color(argb);
+        if (font instanceof MinecraftFont inter) {
+            // Draw at the size the group is actually scaled to; scaling the
+            // glyph atlas itself would blur it.
+            MinecraftFont sized = Math.abs(sx - 1f) < 0.02f ? inter : (MinecraftFont) inter.scaled(sx);
+            float scale = sized.pixelScale();
+            gui.pose().pushMatrix();
+            gui.pose().translate(fx(x), fy(baselineY));
+            gui.pose().scale(scale, sy * scale);
+            gui.drawString(mcFont, sized.component(value), 0,
+                    -Math.round(INTER_ASCENT * sized.bucket()), c, false);
+            gui.pose().popMatrix();
+            return;
+        }
         VanillaFont sized = font instanceof VanillaFont vanilla
                 ? vanilla
                 : new VanillaFont(Fonts.Weight.REGULAR, Math.max(4f, font.height() * 0.85f));
@@ -616,7 +793,6 @@ public final class VanillaBackend implements UiBackend {
         if (scale <= 0.01f) {
             return;
         }
-        int c = color(argb);
         gui.pose().pushMatrix();
         gui.pose().translate(fx(x), fy(baselineY));
         gui.pose().scale(sx * scale, sy * scale);

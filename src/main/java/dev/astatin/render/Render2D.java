@@ -264,7 +264,11 @@ public final class Render2D {
     // --------------------------------------------------------------- images
 
     public void image(String resourcePath, float l, float t, float r, float b) {
-        backend.image(resourcePath, l, t, r, b, 0f, 0f, 1f, 1f);
+        image(resourcePath, l, t, r, b, SamplingMode.LINEAR);
+    }
+
+    public void image(String resourcePath, float l, float t, float r, float b, SamplingMode samplingMode) {
+        backend.image(resourcePath, l, t, r, b, 0f, 0f, 1f, 1f, samplingMode);
     }
 
     /** Draws an image contained (not cropped) inside the rect, centred. */
@@ -281,10 +285,14 @@ public final class Render2D {
         float drawH = srcH * scale;
         float x = l + (dstW - drawW) * 0.5f;
         float y = t + (dstH - drawH) * 0.5f;
-        backend.image(resourcePath, x, y, x + drawW, y + drawH, 0f, 0f, 1f, 1f);
+        backend.image(resourcePath, x, y, x + drawW, y + drawH, 0f, 0f, 1f, 1f, SamplingMode.LINEAR);
     }
 
     public void imageCover(String resourcePath, float l, float t, float r, float b) {
+        imageCover(resourcePath, l, t, r, b, SamplingMode.LINEAR);
+    }
+
+    public void imageCover(String resourcePath, float l, float t, float r, float b, SamplingMode samplingMode) {
         float srcW = backend.imageWidth(resourcePath);
         float srcH = backend.imageHeight(resourcePath);
         if (srcW <= 0f || srcH <= 0f) {
@@ -301,7 +309,7 @@ public final class Render2D {
         float cropX = (srcW - cropW) * 0.5f;
         float cropY = (srcH - cropH) * 0.5f;
         backend.image(resourcePath, l, t, r, b,
-                cropX / srcW, cropY / srcH, (cropX + cropW) / srcW, (cropY + cropH) / srcH);
+                cropX / srcW, cropY / srcH, (cropX + cropW) / srcW, (cropY + cropH) / srcH, samplingMode);
     }
 
     // ----------------------------------------------------------------- bars

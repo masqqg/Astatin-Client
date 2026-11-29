@@ -1,0 +1,12 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "astatin:inter-semibold.ttf",
+      "size": 6.0,
+      "oversample": 1.0,
+      "shift": [0.0, 0.0],
+      "skip": ""
+    }
+  ]
+}

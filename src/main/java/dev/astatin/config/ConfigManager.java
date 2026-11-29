@@ -35,13 +35,21 @@ public final class ConfigManager {
                     if (data.colors == null) {
                         data.colors = new java.util.LinkedHashMap<>();
                     }
+                    // Version 2 reflowed the HUD defaults; old anchors would
+                    // stack the widgets on top of each other.
+                    if (data.version < 2) {
+                        data.version = 2;
+                        data.hud.clear();
+                    }
                     return data;
                 }
             }
         } catch (Exception e) {
             LOGGER.warn("Could not read {} — using defaults", PATH, e);
         }
-        return new ConfigData();
+        ConfigData fresh = new ConfigData();
+        fresh.version = 2;
+        return fresh;
     }
 
     public static void save(ConfigData data) {

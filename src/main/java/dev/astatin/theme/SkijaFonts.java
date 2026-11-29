@@ -21,11 +21,11 @@ final class SkijaFonts implements Fonts.Provider {
     private static final Map<Fonts.Weight, String> FILES = new EnumMap<>(Fonts.Weight.class);
 
     static {
-        FILES.put(Fonts.Weight.REGULAR, "Inter-Regular.ttf");
-        FILES.put(Fonts.Weight.MEDIUM, "Inter-Medium.ttf");
-        FILES.put(Fonts.Weight.SEMIBOLD, "Inter-SemiBold.ttf");
-        FILES.put(Fonts.Weight.BOLD, "Inter-Bold.ttf");
-        FILES.put(Fonts.Weight.ITALIC, "Inter-Italic.ttf");
+        FILES.put(Fonts.Weight.REGULAR, "inter-regular.ttf");
+        FILES.put(Fonts.Weight.MEDIUM, "inter-medium.ttf");
+        FILES.put(Fonts.Weight.SEMIBOLD, "inter-semibold.ttf");
+        FILES.put(Fonts.Weight.BOLD, "inter-bold.ttf");
+        FILES.put(Fonts.Weight.ITALIC, "inter-italic.ttf");
     }
 
     private final Map<Fonts.Weight, Typeface> typefaces = new EnumMap<>(Fonts.Weight.class);
@@ -36,7 +36,7 @@ final class SkijaFonts implements Fonts.Provider {
     static Fonts.Provider provider() {
         SkijaFonts fonts = new SkijaFonts();
         for (Map.Entry<Fonts.Weight, String> entry : FILES.entrySet()) {
-            fonts.typefaces.put(entry.getKey(), loadTypeface("/assets/astatin/fonts/" + entry.getValue()));
+            fonts.typefaces.put(entry.getKey(), loadTypeface("/assets/astatin/font/" + entry.getValue()));
         }
         return fonts;
     }

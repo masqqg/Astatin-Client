@@ -17,4 +17,12 @@ public interface UiFont {
     default float height() {
         return descent() - ascent();
     }
+
+    /**
+     * The same face at a different size. Backends that have to draw text inside
+     * a scaled group use this to keep glyphs crisp instead of scaling a bitmap.
+     */
+    default UiFont scaled(float factor) {
+        return this;
+    }
 }

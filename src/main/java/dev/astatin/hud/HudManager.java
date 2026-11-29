@@ -57,38 +57,40 @@ public final class HudManager {
 
     private ConfigData.HudState defaultState(HudElement element, float w, float h) {
         HudData data = new HudData();
-        float elW = element.baseWidth(data);
-        float elH = element.baseHeight(data);
+        float s = hudScaleFor(w, h);
+        float elW = element.baseWidth(data) * s;
+        float elH = element.baseHeight(data) * s;
+        float pad = 12f;
         float x;
         float y;
         switch (element.id) {
             case "watermark" -> {
-                x = 14f;
-                y = 14f;
+                x = pad;
+                y = pad;
             }
             case "potions" -> {
-                x = w - 14f - elW;
-                y = 14f;
+                x = w - pad - elW;
+                y = pad;
             }
             case "keystrokes" -> {
-                x = 14f;
-                y = h - 14f - elH;
+                x = pad;
+                y = h - pad - elH;
             }
             case "cps" -> {
-                x = 14f + 104f + 8f;
-                y = h - 14f - elH;
+                x = pad + 104f * s + 6f;
+                y = h - pad - elH;
             }
             case "coords" -> {
-                x = w - 14f - elW;
-                y = h - 14f - elH;
+                x = w - pad - elW;
+                y = h - pad - elH;
             }
             case "armor" -> {
-                x = w - 14f - elW;
-                y = h - 14f - 69f - 8f - elH;
+                x = w - pad - elW;
+                y = h - pad - 69f * s - 6f - elH;
             }
             default -> {
-                x = 20f;
-                y = 20f;
+                x = pad;
+                y = pad;
             }
         }
         return new ConfigData.HudState(element.id, element.enabled,
@@ -98,6 +100,19 @@ public final class HudManager {
 
     private static float clamp01(float value) {
         return value < 0f ? 0f : (value > 1f ? 1f : value);
+    }
+
+    /**
+     * Widgets keep their designed proportions on a normal window and shrink
+     * together on small ones (phones, a low GUI scale) instead of colliding.
+     */
+    private static float hudScaleFor(float width, float height) {
+        float fit = Math.min(width / 880f, height / 500f);
+        return Math.max(0.6f, Math.min(1f, fit));
+    }
+
+    private static void applyScale(float width, float height) {
+        HudElement.setUiScale(hudScaleFor(width, height));
     }
 
     public void store(ConfigData config) {
@@ -115,6 +130,7 @@ public final class HudManager {
     }
 
     public void render(Render2D r, HudData data, float screenWidth, float screenHeight) {
+        applyScale(screenWidth, screenHeight);
         for (HudElement element : elements) {
             if (!element.enabled) {
                 continue;
@@ -126,6 +142,7 @@ public final class HudManager {
     }
 
     public void renderEditOverlay(Render2D r, HudData data, float screenWidth, float screenHeight) {
+        applyScale(screenWidth, screenHeight);
         for (HudElement element : elements) {
             if (!element.enabled) {
                 continue;
@@ -163,6 +180,7 @@ public final class HudManager {
     }
 
     public HudElement at(float mouseX, float mouseY, HudData data, float screenWidth, float screenHeight, boolean handleOnly) {
+        applyScale(screenWidth, screenHeight);
         // Reverse iteration means the visually topmost element wins.
         for (int i = elements.size() - 1; i >= 0; i--) {
             HudElement element = elements.get(i);
@@ -188,6 +206,7 @@ public final class HudManager {
 
     public void drag(HudElement element, float mouseX, float mouseY, float grabX, float grabY,
                      HudData data, float screenWidth, float screenHeight) {
+        applyScale(screenWidth, screenHeight);
         float elW = element.width(data);
         float elH = element.height(data);
         float usableW = Math.max(1f, screenWidth - elW);
@@ -201,6 +220,7 @@ public final class HudManager {
     }
 
     public void reset(HudElement element, float screenWidth, float screenHeight, ConfigData config) {
+        applyScale(screenWidth, screenHeight);
         ConfigData.HudState state = defaultState(element, screenWidth, screenHeight);
         element.normX = state.x;
         element.normY = state.y;
@@ -219,29 +239,36 @@ public final class HudManager {
 
         r.radialGlow(screenWidth * 0.5f, 0f, screenHeight * 0.7f, Theme.accentSoft(0.05f), Theme.accentSoft(0f));
 
-        float perfW = 214f;
+        float c = Math.max(0.62f, Math.min(1f, Math.min(screenWidth / 470f, screenHeight / 300f)));
+        float perfW = 214f * c;
+        float perfH = 32f * c;
         float perfX = (screenWidth - perfW) * 0.5f;
-        r.glass(perfX, 12f, perfX + perfW, 44f, 10f, 0x66000000, 10f);
-        r.circle(perfX + 14f, 28f, 3f, Theme.AMBER);
-        r.textTracked("HUD RENDER", perfX + 23f, 31f, Fonts.medium(6.2f), Theme.TEXT_MUTED, 1f);
-        r.textCenterY(String.format(java.util.Locale.ROOT, "%.2f ms", micros), perfX + 88f, 28f,
-                Fonts.semibold(10f), micros < 1f ? Theme.GREEN : Theme.AMBER);
-        r.line(perfX + 142f, 20f, perfX + 142f, 36f, 1f, 0x18FFFFFF);
-        r.textCenterYRight(fps + " FPS", perfX + perfW - 12f, 28f, Fonts.medium(8f), Theme.TEXT_SOFT);
+        r.glass(perfX, 10f * c, perfX + perfW, 10f * c + perfH, 9f * c, 0x66000000, 10f);
+        float perfY = 10f * c + perfH * 0.5f;
+        r.circle(perfX + 12f * c, perfY, 3f * c, Theme.AMBER);
+        r.textTracked("HUD RENDER", perfX + 20f * c, perfY + 3f * c, Fonts.medium(6.2f * c), Theme.TEXT_MUTED, 1f);
+        r.textCenterY(String.format(java.util.Locale.ROOT, "%.2f ms", micros), perfX + 82f * c, perfY,
+                Fonts.semibold(10f * c), micros < 1f ? Theme.GREEN : Theme.AMBER);
+        r.line(perfX + 138f * c, perfY - 8f * c, perfX + 138f * c, perfY + 8f * c, 1f, 0x18FFFFFF);
+        r.textCenterYRight(fps + " FPS", perfX + perfW - 10f * c, perfY, Fonts.medium(8f * c), Theme.TEXT_SOFT);
 
-        float panelW = 430f;
-        float panelH = 34f;
+        float panelW = Math.min(430f * c, screenWidth - 20f);
+        float panelH = 32f * c;
         float x = (screenWidth - panelW) * 0.5f;
-        float y = screenHeight - panelH - 16f;
-        r.glass(x, y, x + panelW, y + panelH, 11f, 0x66000000, 10f);
-        r.accentEdge(x, y, x + panelW, y + panelH, 11f);
-        r.circle(x + 16f, y + panelH * 0.5f, 3f, Theme.AMBER);
-        r.textCenterY("Drag to move", x + 26f, y + panelH * 0.5f, Fonts.medium(8.5f), Theme.TEXT_SOFT);
-        r.textCenterY("·", x + 94f, y + panelH * 0.5f, Fonts.regular(9f), Theme.TEXT_MUTED);
-        r.textCenterY("Scroll to resize", x + 104f, y + panelH * 0.5f, Fonts.medium(8.5f), Theme.TEXT_SOFT);
-        r.textCenterY("·", x + 194f, y + panelH * 0.5f, Fonts.regular(9f), Theme.TEXT_MUTED);
-        r.textCenterY("Right click to reset", x + 204f, y + panelH * 0.5f, Fonts.medium(8.5f), Theme.TEXT_SOFT);
-        r.textCenterY("H to close", x + panelW - 16f - r.width("H to close", Fonts.medium(8.5f)),
-                y + panelH * 0.5f, Fonts.medium(8.5f), Theme.AMBER);
+        float y = screenHeight - panelH - 12f * c;
+        r.glass(x, y, x + panelW, y + panelH, 10f * c, 0x66000000, 10f);
+        r.accentEdge(x, y, x + panelW, y + panelH, 10f * c);
+        float mid = y + panelH * 0.5f;
+        float cursor = x + 24f * c;
+        r.circle(x + 13f * c, mid, 3f * c, Theme.AMBER);
+        r.textCenterY("Drag to move", cursor, mid, Fonts.medium(8.2f * c), Theme.TEXT_SOFT);
+        cursor += r.width("Drag to move", Fonts.medium(8.2f * c)) + 12f * c;
+        r.textCenterY("Scroll to resize", cursor, mid, Fonts.medium(8.2f * c), Theme.TEXT_SOFT);
+        cursor += r.width("Scroll to resize", Fonts.medium(8.2f * c)) + 12f * c;
+        if (cursor + r.width("Right click to reset", Fonts.medium(8.2f * c)) < x + panelW - 60f * c) {
+            r.textCenterY("Right click to reset", cursor, mid, Fonts.medium(8.2f * c), Theme.TEXT_SOFT);
+        }
+        r.textCenterY("H to close", x + panelW - 12f * c - r.width("H to close", Fonts.medium(8.2f * c)),
+                mid, Fonts.medium(8.2f * c), Theme.AMBER);
     }
 }

@@ -11,11 +11,15 @@ import io.github.humbleui.skija.PaintStrokeJoin;
 import io.github.humbleui.skija.Shader;
 import io.github.humbleui.types.RRect;
 import io.github.humbleui.types.Rect;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.InputStream;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The original Skija drawing path. It is only instantiated when the native
@@ -23,6 +27,8 @@ import java.util.Map;
  * the HUD and the title screen keep the exact same pixels as before.
  */
 public final class SkiaBackend implements UiBackend {
+    private static final Logger LOGGER = LoggerFactory.getLogger("astatin/render");
+
     private final Canvas canvas;
 
     private final Paint fill = new Paint().setAntiAlias(true);
@@ -34,6 +40,7 @@ public final class SkiaBackend implements UiBackend {
     private final Map<String, Shader> shaders = new LinkedHashMap<>();
     private final Map<Float, ImageFilter> blurFilters = new HashMap<>();
     private final Map<String, Image> images = new HashMap<>();
+    private final Set<String> reportedMissing = new HashSet<>();
 
     public SkiaBackend(Canvas canvas) {
         this.canvas = canvas;
@@ -48,41 +55,76 @@ public final class SkiaBackend implements UiBackend {
 
     @Override
     public float imageWidth(String path) {
-        return image(path).getWidth();
+        Image image = image(path);
+        return image == null ? 0f : image.getWidth();
     }
 
     @Override
     public float imageHeight(String path) {
-        return image(path).getHeight();
+        Image image = image(path);
+        return image == null ? 0f : image.getHeight();
     }
 
+    /**
+     * Decodes a bundled image once and keeps it. A missing or undecodable file
+     * is reported loudly exactly once and then simply skipped, so a bad asset
+     * path never kills the whole frame or spams the log.
+     */
     private Image image(String path) {
-        return images.computeIfAbsent(path, key -> {
-            try (InputStream in = SkiaBackend.class.getResourceAsStream(key)) {
-                if (in == null) {
-                    throw new IllegalStateException("Missing image " + key);
-                }
-                Image image = Image.makeFromEncoded(in.readAllBytes());
-                if (image == null) {
-                    throw new IllegalStateException("Could not decode image " + key);
-                }
-                return image;
-            } catch (Exception e) {
-                throw new IllegalStateException("Could not load image " + key, e);
+        Image cached = images.get(path);
+        if (cached != null) {
+            return cached;
+        }
+        if (reportedMissing.contains(path)) {
+            return null;
+        }
+        try (InputStream in = SkiaBackend.class.getResourceAsStream(path)) {
+            if (in == null) {
+                reportedMissing.add(path);
+                LOGGER.error("UI image is missing from the jar: {}"
+                        + " (it must be at src/main/resources{})", path, path);
+                return null;
             }
-        });
+            Image decoded = Image.makeFromEncoded(in.readAllBytes());
+            if (decoded == null) {
+                reportedMissing.add(path);
+                LOGGER.error("UI image could not be decoded: {}", path);
+                return null;
+            }
+            images.put(path, decoded);
+            return decoded;
+        } catch (Exception e) {
+            reportedMissing.add(path);
+            LOGGER.error("UI image could not be loaded: {}", path, e);
+            return null;
+        }
+    }
+
+    private static io.github.humbleui.skija.SamplingMode toSkia(SamplingMode mode) {
+        return mode == SamplingMode.MITCHELL
+                ? io.github.humbleui.skija.SamplingMode.MITCHELL
+                : io.github.humbleui.skija.SamplingMode.LINEAR;
     }
 
     @Override
     public void image(String path, float l, float t, float r, float b,
                       float u0, float v0, float u1, float v1) {
+        image(path, l, t, r, b, u0, v0, u1, v1, SamplingMode.LINEAR);
+    }
+
+    @Override
+    public void image(String path, float l, float t, float r, float b,
+                      float u0, float v0, float u1, float v1, SamplingMode samplingMode) {
         Image image = image(path);
+        if (image == null) {
+            return;
+        }
         float srcW = image.getWidth();
         float srcH = image.getHeight();
         imagePaint.setShader(null).setImageFilter(null).setColor(0xFFFFFFFF);
         canvas.drawImageRect(image,
                 Rect.makeLTRB(srcW * u0, srcH * v0, srcW * u1, srcH * v1),
-                Rect.makeLTRB(l, t, r, b), imagePaint, true);
+                Rect.makeLTRB(l, t, r, b), toSkia(samplingMode), imagePaint, true);
     }
 
     // ------------------------------------------------------------- state

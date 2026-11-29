@@ -19,6 +19,15 @@ public interface UiBackend {
     void image(String path, float l, float t, float r, float b,
                float u0, float v0, float u1, float v1);
 
+    /**
+     * Draws the same region with explicit resampling. Backends that cannot
+     * choose a filter fall back to their own smooth path.
+     */
+    default void image(String path, float l, float t, float r, float b,
+                       float u0, float v0, float u1, float v1, SamplingMode samplingMode) {
+        image(path, l, t, r, b, u0, v0, u1, v1);
+    }
+
     // ------------------------------------------------------------ state
 
     void save();

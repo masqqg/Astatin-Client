@@ -10,7 +10,7 @@ import java.util.Map;
  * and written without a running client, and makes migrations simple.
  */
 public final class ConfigData {
-    public int version = 1;
+    public int version = 2;
     public String accent = "#FFA23A";
     public boolean glass = true;
     public boolean animations = true;
