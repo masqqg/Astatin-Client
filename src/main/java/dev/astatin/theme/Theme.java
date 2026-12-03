@@ -8,10 +8,13 @@ public final class Theme {
     private Theme() {
     }
 
-    // Surfaces
-    public static final int INK = 0xFF07080A;
-    public static final int PANEL = 0xE6141519;
-    public static final int PANEL_DEEP = 0xF20B0C0F;
+    // Surfaces — blackstone family (near-black stone with a cold grey edge)
+    public static final int BLACKSTONE = 0xFF0A0A0D;
+    public static final int BLACKSTONE_MID = 0xFF13131A;
+    public static final int BLACKSTONE_EDGE = 0xFF2A2A34;
+    public static final int INK = 0xFF070709;
+    public static final int PANEL = 0xE60E0E13;
+    public static final int PANEL_DEEP = 0xF208080B;
     public static final int CARD = 0x0DFFFFFF;
     public static final int CARD_HOVER = 0x16FFFFFF;
     public static final int STROKE = 0x1FFFFFFF;

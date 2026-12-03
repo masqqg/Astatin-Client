@@ -130,12 +130,9 @@ public final class MenuRenderer {
         if (progress <= 0.002f) {
             return;
         }
-        float scale = 0.975f + 0.025f * progress;
+        // Plain fade in/out: no scaling pass, so opening and closing the menu is
+        // a single composite and stays cheap on high resolution displays.
         r.pushLayer(progress);
-        r.save();
-        r.translate(w * 0.5f, h * 0.5f);
-        r.scale(scale, scale);
-        r.translate(-w * 0.5f, -h * 0.5f);
 
         drawSidebar(r, state, layout);
         drawHeader(r, state, layout);
@@ -144,13 +141,16 @@ public final class MenuRenderer {
             drawInspector(r, state, layout, state.selected);
         }
 
-        r.restore();
         r.popLayer();
     }
 
     private void drawBackdrop(Render2D r, MenuState state, float w, float h) {
-        // The menu artwork is drawn exactly as delivered: no tint, no overlay.
+        // Blackstone backdrop: the artwork is pushed almost to black so the
+        // interface reads as dark stone with a faint cold highlight.
         r.imageCover("/assets/astatin/textures/gui/menu.jpg", 0f, 0f, w, h);
+        r.gradientRect(0f, 0f, w, h, 0f, 0xC808080A, 0xE808080A);
+        r.gradientRectHorizontal(0f, 0f, w, h, 0f, 0x66000000, 0x00000000);
+        r.line(0f, 0f, 0f, h, 1f, Theme.BLACKSTONE_EDGE);
     }
 
     /** Trims a label with an ellipsis so long player names never leave the card. */

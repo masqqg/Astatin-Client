@@ -71,13 +71,13 @@ public final class TitleRenderer {
         r.imageCover("/assets/astatin/textures/gui/background.jpg", -10f, -10f, w + 10f, h + 10f);
         r.restore();
 
-        // legibility gradients
-        r.gradientRectHorizontal(0f, 0f, w, h, 0f, 0xE607080A, 0x3307080A);
-        r.gradientRect(0f, h * 0.55f, w, h, 0f, 0x0007080A, 0xCC07080A);
-        r.radialGlow(w * 0.78f, h * 0.18f, h * 0.85f, Theme.accentSoft(0.10f), Theme.accentSoft(0f));
-        r.radialGlow(w * 0.5f, h * 0.55f, Math.max(w, h) * 0.7f, 0x00000000, 0x8C000000);
+        // Blackstone scrim. Flat gradients only: the old full-screen radial
+        // glows were the reason the title screen stuttered on high-DPI screens.
+        r.gradientRectHorizontal(0f, 0f, w, h, 0f, 0xF008080A, 0x8C08080A);
+        r.gradientRect(0f, h * 0.35f, w, h, 0f, 0x0008080A, 0xE608080A);
+        r.rect(0f, 0f, w, h, 0x3D000000);
 
-        for (int i = 0; i < 14; i++) {
+        for (int i = 0; i < 8; i++) {
             float y = h - ((state.time * (6f + i % 4 * 2f) + i * 73f) % (h + 60f)) + 30f;
             float x = (float) ((Math.sin(i * 41.7f) * 0.5f + 0.5f) * w)
                     + (float) Math.sin(state.time * 0.4f + i) * 8f;
@@ -114,10 +114,12 @@ public final class TitleRenderer {
         float x = frame.x() + 2f * hover;
         float y = frame.y();
         float right = frame.right() + 2f * hover;
-        r.shadow(x + 1f, y + 3f, right - 1f, frame.bottom() + 4f, 10f, 14f, 0x66000000);
-        r.roundRect(x, y, right, frame.bottom(), 10f, 0x18FFFFFF);
+        // No per-frame gaussian shadow here: four blurred quads every frame
+        // were what made the game entry menu lag. A flat blackstone plate with
+        // a hairline edge reads just as clean and costs nothing.
+        r.roundRect(x, y, right, frame.bottom(), 10f, 0xE60E0E13);
         r.roundRectStroke(x + 0.5f, y + 0.5f, right - 0.5f, frame.bottom() - 0.5f, 10f, 1f,
-                Theme.mix(0x20FFFFFF, Theme.accentSoft(0.45f), hover));
+                Theme.mix(0x1FFFFFFF, Theme.accentSoft(0.45f), hover));
         if (hover > 0.01f) {
             r.roundRect(x, y, right, frame.bottom(), 10f, Theme.accentSoft(0.08f * hover));
             r.roundRect(x, y + 13f, x + 2f, frame.bottom() - 13f, 1f, Theme.accentSoft(0.85f * hover));

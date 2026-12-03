@@ -454,8 +454,8 @@ public final class KnifePreviewRender {
     /** Per model hold: the butterfly is longer, so it sits smaller and further left. */
     static void applyPose(KnifeModel model) {
         float[] pose = model == KnifeModel.BUTTERFLY
-                ? new float[]{-80f, -22f, -26f, 0.85f, -0.20f, 0.24f}
-                : new float[]{-84f, -30f, -40f, 0.80f, -0.14f, 0.16f};
+                ? new float[]{-80f, -22f, -26f, 0.72f, -0.17f, 0.26f}
+                : new float[]{-84f, -30f, -40f, 0.70f, -0.12f, 0.24f};
         YAW = pose[0];
         PITCH = pose[1];
         ROLL = pose[2];

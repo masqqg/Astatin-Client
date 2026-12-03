@@ -31,9 +31,15 @@ public final class SkiaBackend implements UiBackend {
     private final Paint imagePaint = new Paint().setAntiAlias(true);
     private final Paint layerPaint = new Paint().setAntiAlias(true);
 
+    /**
+     * Decoded images are shared by every backend instance: recreating the Skia
+     * surface (window resize, fullscreen toggle) no longer re-decodes the large
+     * menu artwork, and the client can warm the cache before the first frame.
+     */
+    private static final Map<String, Image> IMAGES = new HashMap<>();
+
     private final Map<String, Shader> shaders = new LinkedHashMap<>();
     private final Map<Float, ImageFilter> blurFilters = new HashMap<>();
-    private final Map<String, Image> images = new HashMap<>();
 
     public SkiaBackend(Canvas canvas) {
         this.canvas = canvas;
@@ -57,7 +63,7 @@ public final class SkiaBackend implements UiBackend {
     }
 
     private Image image(String path) {
-        return images.computeIfAbsent(path, key -> {
+        return IMAGES.computeIfAbsent(path, key -> {
             try (InputStream in = SkiaBackend.class.getResourceAsStream(key)) {
                 if (in == null) {
                     throw new IllegalStateException("Missing image " + key);
@@ -71,6 +77,26 @@ public final class SkiaBackend implements UiBackend {
                 throw new IllegalStateException("Could not load image " + key, e);
             }
         });
+    }
+
+    /** Decodes the given resources once so the first menu frame never hitches. */
+    public static void preload(String... paths) {
+        for (String path : paths) {
+            IMAGES.computeIfAbsent(path, key -> {
+                try (InputStream in = SkiaBackend.class.getResourceAsStream(key)) {
+                    if (in == null) {
+                        throw new IllegalStateException("Missing image " + key);
+                    }
+                    Image image = Image.makeFromEncoded(in.readAllBytes());
+                    if (image == null) {
+                        throw new IllegalStateException("Could not decode image " + key);
+                    }
+                    return image;
+                } catch (Exception e) {
+                    throw new IllegalStateException("Could not load image " + key, e);
+                }
+            });
+        }
     }
 
     @Override
@@ -267,10 +293,8 @@ public final class SkiaBackend implements UiBackend {
             filter.close();
         }
         blurFilters.clear();
-        for (Image image : images.values()) {
-            image.close();
-        }
-        images.clear();
+        // Decoded images live in the shared cache for the whole session; they
+        // are not owned by this backend and must not be closed with it.
         fill.close();
         stroke.close();
         textPaint.close();

@@ -79,9 +79,11 @@ public final class SwordModels {
         float yaw = butterfly ? -80f : -84f;
         float pitch = butterfly ? -22f : -30f;
         float roll = butterfly ? -26f : -40f;
-        float offsetX = butterfly ? -0.20f : -0.14f;
-        float offsetY = butterfly ? 0.24f : 0.16f;
-        float scale = (butterfly ? 0.85f : 0.80f) * module.number("scale", 1f);
+        float offsetX = butterfly ? -0.17f : -0.12f;
+        float offsetY = butterfly ? 0.26f : 0.24f;
+        // Shorter hold: the knives used to fill the screen, so both models are
+        // scaled down and lifted towards the centre of the view.
+        float scale = (butterfly ? 0.72f : 0.70f) * module.number("scale", 1f);
 
         updateSway(player, dt, module.bool("sway", true));
         updateWalk(player, dt);

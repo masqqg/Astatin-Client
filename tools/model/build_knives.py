@@ -215,6 +215,18 @@ def cylinder(name, center_z, center_y, radius, half_length, mat, segments=24):
     return mesh_object(name, verts, faces, mat)
 
 
+def translate(obj, dx=0.0, dy=0.0, dz=0.0):
+    offset = Vector((dx, dy, dz))
+    for vertex in obj.data.vertices:
+        vertex.co = vertex.co + offset
+
+
+def shorten(obj, factor, pivot_z=0.0):
+    """Scales a part along the blade axis so the knife reads shorter in hand."""
+    for vertex in obj.data.vertices:
+        vertex.co = Vector((vertex.co.x, (vertex.co.y - pivot_z) * factor + pivot_z, vertex.co.z))
+
+
 def rotate_z(obj, degrees, pivot=(0.0, 0.0, 0.0)):
     matrix = Matrix.Rotation(math.radians(degrees), 4, 'X')
     for vertex in obj.data.vertices:
@@ -505,30 +517,41 @@ def build_butterfly():
         (-0.280, -0.145),
     ]
 
-    for angle in (36.0, -36.0):
-        bar = sweep("handle", handle, 0.048, 0.022, handle_mat, segments=18, taper=taper, power=2.5)
+    # Straight open/close: both handles fold in line with the blade instead of
+    # being splayed into a wide V. They sit either side of the tang, parallel.
+    for angle, side in ((7.0, 1.0), (-7.0, -1.0)):
+        bar = sweep("handle", handle, 0.044, 0.020, handle_mat, segments=18, taper=taper, power=2.5)
         rotate_z(bar, angle)
+        translate(bar, 0.026 * side, 0.0, 0.0)
         parts.append(bar)
 
-        strip = sweep("inlay", inlay, 0.018, 0.024, inlay_mat, segments=14, power=2.0)
+        strip = sweep("inlay", inlay, 0.016, 0.022, inlay_mat, segments=14, power=2.0)
         rotate_z(strip, angle)
+        translate(strip, 0.024 * side, 0.0, 0.0)
         parts.append(strip)
 
-        screw = cylinder("butt_screw", -0.295, -0.190, 0.012, 0.024, pin_mat, segments=16)
+        screw = cylinder("butt_screw", -0.275, -0.170, 0.011, 0.022, pin_mat, segments=16)
         rotate_z(screw, angle)
+        translate(screw, 0.026 * side, 0.0, 0.0)
         parts.append(screw)
 
-        bolt = cylinder("handle_bolt", -0.300, -0.180, 0.007, 0.010, handle_edge, segments=10)
+        bolt = cylinder("handle_bolt", -0.280, -0.160, 0.007, 0.010, handle_edge, segments=10)
         rotate_z(bolt, angle)
+        translate(bolt, 0.026 * side, 0.0, 0.0)
         parts.append(bolt)
 
-        latch = cylinder("latch", -0.285, -0.165, 0.006, 0.012, latch_mat, segments=8)
+        latch = cylinder("latch", -0.262, -0.150, 0.006, 0.012, latch_mat, segments=8)
         rotate_z(latch, angle)
+        translate(latch, 0.026 * side, 0.0, 0.0)
         parts.append(latch)
 
     parts.append(cylinder("pivot", 0.012, 0.000, 0.022, 0.034, pin_mat, segments=28))
     parts.append(cylinder("pivot_washer_1", 0.012, 0.000, 0.016, 0.006, handle_edge, segments=16))
     parts.append(cylinder("pivot_washer_2", 0.012, 0.000, 0.016, 0.006, handle_edge, segments=16))
+
+    # Shorter overall profile: the blade tip and the handle ends are pulled in.
+    for part in parts:
+        shorten(part, 0.86, 0.012)
 
     return parts
 

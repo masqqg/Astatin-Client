@@ -168,8 +168,8 @@ public final class Render2D {
             return;
         }
         shadow(l + 1f, t + 4f, r - 1f, b + 6f, radius, sigma, shadowColor);
-        int top = 0xE61A1B20;
-        int bottom = 0xED0D0E11;
+        int top = 0xE616161C;
+        int bottom = 0xED08080B;
         gradientRect(l, t, r, b, radius, top, bottom);
 
         // subtle warm bloom in the top-left corner

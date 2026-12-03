@@ -68,6 +68,8 @@ public final class AstatinClient implements ClientModInitializer {
             LOGGER.error("Could not load any interface font", t);
         }
 
+        warmImages();
+
         config = ConfigManager.load();
         hud = new HudManager();
         // Minecraft builds its window *after* client entrypoints run (1.21.11),
@@ -98,6 +100,23 @@ public final class AstatinClient implements ClientModInitializer {
         reloadHudDefaults();
         ready = true;
         LOGGER.info("Astatin Client initialized");
+    }
+
+    /**
+     * Decodes the menu artwork during startup. Kept in its own method so the
+     * Skija classes are only touched when the platform actually has them; any
+     * failure simply leaves the images to load lazily.
+     */
+    private static void warmImages() {
+        try {
+            dev.astatin.render.SkiaBackend.preload(
+                    "/assets/astatin/textures/gui/background.jpg",
+                    "/assets/astatin/textures/gui/menu.jpg",
+                    "/assets/astatin/textures/gui/logo.png",
+                    "/assets/astatin/textures/gui/mark.png");
+        } catch (Throwable ignored) {
+            // Fallback renderer or missing native: nothing to warm up.
+        }
     }
 
     private static void reloadHudDefaults() {

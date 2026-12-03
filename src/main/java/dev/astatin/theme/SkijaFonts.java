@@ -69,9 +69,14 @@ final class SkijaFonts implements Fonts.Provider {
             throw new IllegalStateException("Bundled interface font is not available");
         }
         Font font = new Font(typeface, size);
+        // Subpixel positioning plus linear metrics and snapped baselines keep
+        // glyph stems on the pixel grid, so small labels stay crisp at any
+        // GUI scale instead of smearing into grey.
         font.setSubpixel(true);
+        font.setMetricsLinear(true);
+        font.setBaselineSnapped(true);
         font.setEdging(FontEdging.SUBPIXEL_ANTI_ALIAS);
-        font.setHinting(FontHinting.NONE);
+        font.setHinting(FontHinting.SLIGHT);
         return new SkijaFont(font);
     }
 }
