@@ -716,6 +716,7 @@ public final class KnifePreviewRender {
         write(showcase(KnifeModel.BUTTERFLY, 1200, 900), new File(directory, "knife-butterfly-showcase.png"));
         write(swingSheet(KnifeModel.KARAMBIT, 4, 2, 800, 450), new File(directory, "knife-swing.png"));
         writeGif(swingFrames(KnifeModel.KARAMBIT, 640, 360, 24), new File(directory, "knife-swing.gif"), 35);
+        writeGif(swingFrames(KnifeModel.BUTTERFLY, 640, 360, 24), new File(directory, "knife-swing-butterfly.gif"), 35);
         write(shockwavesScene(1600, 900), new File(directory, "shockwaves.png"));
         System.out.println("wrote previews to " + directory.getAbsolutePath());
     }
