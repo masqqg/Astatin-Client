@@ -240,15 +240,15 @@ public final class KnifePreviewRender {
     static void drawMesh(Frame f, Mat world, KnifeMesh mesh) {
         for (KnifeMesh.Quad quad : mesh.quads()) {
             float[][] local = new float[4][];
-            float[] colours = new float[12];
+            float[] colours = new float[16];
             for (int i = 0; i < 4; i++) {
                 local[i] = new float[]{quad.x[i], quad.y[i], quad.z[i]};
-                colours[i * 3] = (quad.colour[i] >> 16) & 0xFF;
-                colours[i * 3 + 1] = (quad.colour[i] >> 8) & 0xFF;
-                colours[i * 3 + 2] = quad.colour[i] & 0xFF;
+                colours[i * 4] = (quad.colour[i] >> 16) & 0xFF;
+                colours[i * 4 + 1] = (quad.colour[i] >> 8) & 0xFF;
+                colours[i * 4 + 2] = quad.colour[i] & 0xFF;
+                colours[i * 4 + 3] = ((quad.colour[i] >>> 24) & 0xFF) / 255f;
             }
-            float alpha = ((quad.colour[0] >>> 24) & 0xFF) / 255f;
-            drawPolygon(f, world, local, colours, alpha, true);
+            drawPolygon(f, world, local, colours, true);
         }
     }
 
@@ -257,25 +257,26 @@ public final class KnifePreviewRender {
      * are {@code x, y, z, r, g, b} so the baked gradient survives clipping.
      */
     static void drawPolygon(Frame f, Mat world, float[][] local, float[] colours,
-                            float alpha, boolean writeDepth) {
-        float[] buffer = new float[4 * 6];
+                            boolean writeDepth) {
+        float[] buffer = new float[4 * 8];
         float[] camera = new float[3];
         for (int i = 0; i < 4; i++) {
             world.point(local[i][0], local[i][1], local[i][2], camera);
-            buffer[i * 6] = camera[0];
-            buffer[i * 6 + 1] = camera[1];
-            buffer[i * 6 + 2] = camera[2];
-            buffer[i * 6 + 3] = colours[i * 3];
-            buffer[i * 6 + 4] = colours[i * 3 + 1];
-            buffer[i * 6 + 5] = colours[i * 3 + 2];
+            buffer[i * 8] = camera[0];
+            buffer[i * 8 + 1] = camera[1];
+            buffer[i * 8 + 2] = camera[2];
+            buffer[i * 8 + 3] = colours[i * 4];
+            buffer[i * 8 + 4] = colours[i * 4 + 1];
+            buffer[i * 8 + 5] = colours[i * 4 + 2];
+            buffer[i * 8 + 6] = colours[i * 4 + 3];
         }
-        float[] clipped = new float[10 * 6];
+        float[] clipped = new float[10 * 8];
         int count = clipNear(buffer, 4, clipped);
         if (count < 3) {
             return;
         }
         for (int i = 1; i + 1 < count; i++) {
-            triangle(f, clipped, 0, i, i + 1, alpha, writeDepth);
+            triangle(f, clipped, 0, i, i + 1, writeDepth);
         }
     }
 
@@ -283,20 +284,20 @@ public final class KnifePreviewRender {
         int count = 0;
         for (int i = 0; i < n; i++) {
             int j = (i + 1) % n;
-            int offsetA = i * 6;
-            int offsetB = j * 6;
+            int offsetA = i * 8;
+            int offsetB = j * 8;
             float az = in[offsetA + 2];
             float bz = in[offsetB + 2];
             boolean aIn = az <= -NEAR;
             boolean bIn = bz <= -NEAR;
             if (aIn) {
-                System.arraycopy(in, offsetA, out, count * 6, 6);
+                System.arraycopy(in, offsetA, out, count * 8, 8);
                 count++;
             }
             if (aIn != bIn) {
                 float t = (-NEAR - az) / (bz - az);
-                int target = count * 6;
-                for (int c = 0; c < 6; c++) {
+                int target = count * 8;
+                for (int c = 0; c < 8; c++) {
                     out[target + c] = in[offsetA + c] + (in[offsetB + c] - in[offsetA + c]) * t;
                 }
                 count++;
@@ -306,7 +307,7 @@ public final class KnifePreviewRender {
     }
 
     private static void triangle(Frame f, float[] points, int i0, int i1, int i2,
-                                 float alpha, boolean writeDepth) {
+                                 boolean writeDepth) {
         float half = tanHalf();
         float aspect = (float) f.width / f.height;
         int[] index = {i0, i1, i2};
@@ -316,8 +317,9 @@ public final class KnifePreviewRender {
         float[] red = new float[3];
         float[] green = new float[3];
         float[] blue = new float[3];
+        float[] alpha = new float[3];
         for (int k = 0; k < 3; k++) {
-            int offset = index[k] * 6;
+            int offset = index[k] * 8;
             float x = points[offset];
             float y = points[offset + 1];
             float z = points[offset + 2];
@@ -328,6 +330,7 @@ public final class KnifePreviewRender {
             red[k] = points[offset + 3];
             green[k] = points[offset + 4];
             blue[k] = points[offset + 5];
+            alpha[k] = points[offset + 6];
         }
         float area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
         if (Math.abs(area) < 1e-7f) {
@@ -340,6 +343,7 @@ public final class KnifePreviewRender {
             swap(red);
             swap(green);
             swap(blue);
+            swap(alpha);
             area = -area;
         }
         int minX = Math.max(0, (int) Math.floor(Math.min(sx[0], Math.min(sx[1], sx[2]))));
@@ -365,12 +369,16 @@ public final class KnifePreviewRender {
                 if (depth >= f.depth[pixel]) {
                     continue;
                 }
+                float coverage = w0 * alpha[0] + w1 * alpha[1] + w2 * alpha[2];
+                if (coverage <= 0.002f) {
+                    continue;
+                }
                 f.plot(pixel,
                         pixelColour(red, w0, w1, w2),
                         pixelColour(green, w0, w1, w2),
                         pixelColour(blue, w0, w1, w2),
-                        alpha);
-                if (writeDepth || alpha >= 0.999f) {
+                        coverage);
+                if (writeDepth || coverage >= 0.999f) {
                     f.depth[pixel] = depth;
                 }
             }
@@ -391,12 +399,13 @@ public final class KnifePreviewRender {
     // ------------------------------------------------------------------ poses
 
     // The same slash tracks as SwordModels.
-    private static final float[] SLASH_ROLL = {0f, -20f, -34f, 56f, 104f, 44f, 0f};
-    private static final float[] SLASH_PITCH = {0f, 10f, 20f, -26f, -44f, -14f, 0f};
-    private static final float[] SLASH_YAW = {0f, -8f, -14f, 22f, 34f, 10f, 0f};
-    private static final float[] SLASH_X = {0f, 0.010f, 0.020f, -0.050f, -0.090f, -0.030f, 0f};
-    private static final float[] SLASH_Y = {0f, 0.020f, 0.035f, -0.010f, -0.040f, -0.010f, 0f};
-    private static final float[] SLASH_Z = {0f, -0.020f, -0.030f, 0.030f, 0.050f, 0.020f, 0f};
+    private static final float[] SLASH_ROLL = {0f, -14f, -30f, -10f, 46f, 62f, 34f, 10f, 0f};
+    private static final float[] SLASH_PITCH = {0f, 6f, 14f, 4f, -22f, -30f, -12f, -2f, 0f};
+    private static final float[] SLASH_YAW = {0f, -6f, -12f, 0f, 16f, 24f, 12f, 2f, 0f};
+    private static final float[] SLASH_X = {0f, 0.008f, 0.016f, -0.004f, -0.045f, -0.062f, -0.030f, -0.008f, 0f};
+    private static final float[] SLASH_Y = {0f, 0.014f, 0.024f, 0.004f, -0.022f, -0.034f, -0.014f, -0.004f, 0f};
+    private static final float[] SLASH_Z = {0f, -0.012f, -0.022f, 0.006f, 0.028f, 0.034f, 0.016f, 0.004f, 0f};
+    private static final float[][] SIDES = {{1f, 0f}, {-1f, 0f}, {0f, 1f}, {0f, -1f}};
 
     static float curve(float[] keys, float progress) {
         int last = keys.length - 1;
@@ -522,19 +531,56 @@ public final class KnifePreviewRender {
                     rgb = mixRgb(rgb, 0xEAF6FF, clamp01(boost));
                 }
                 float y = -EYE_HEIGHT + 0.035f;
+                float shade = 0.82f + 0.36f * hash(dx, dz);
+                float tint = strength * shade;
                 flat(frame, ground,
                         new float[][]{
                                 {dx + 0.045f, y, -(dz + 0.045f)},
                                 {dx + 0.955f, y, -(dz + 0.045f)},
                                 {dx + 0.955f, y, -(dz + 0.955f)},
                                 {dx + 0.045f, y, -(dz + 0.955f)}},
-                        rgb, strength);
+                        rgb, tint);
+                walls(frame, ground, dx, dz, y, fieldRadius, rgb, tint);
             }
         }
         ring(frame, ground, fieldRadius - 0.06f, fieldRadius + 0.02f, 0xBFE3FF, alpha * 1.05f);
         float fade = 1f - pulse;
         ring(frame, ground, Math.max(0.2f, front - 0.18f), front + 0.10f, 0xEAF6FF, alpha * 1.5f * fade);
         return downsample(frame, width, height);
+    }
+
+    private static void walls(Frame f, Mat world, int dx, int dz, float top, float fieldRadius,
+                              int rgb, float alpha) {
+        float height = 1.20f;
+        for (float[] side : SIDES) {
+            float nx = dx + 0.5f + side[0];
+            float nz = dz + 0.5f + side[1];
+            if (Math.sqrt(nx * nx + nz * nz) <= fieldRadius) {
+                continue;
+            }
+            float x0;
+            float z0;
+            float x1;
+            float z1;
+            if (side[0] != 0f) {
+                float plane = side[0] > 0f ? dx + 1f : dx;
+                x0 = plane;
+                x1 = plane;
+                z0 = dz;
+                z1 = dz + 1f;
+            } else {
+                float plane = side[1] > 0f ? dz + 1f : dz;
+                z0 = plane;
+                z1 = plane;
+                x0 = dx;
+                x1 = dx + 1f;
+            }
+            wall(f, world, new float[][]{
+                    {x0, top + 0.02f, -z0},
+                    {x1, top + 0.02f, -z1},
+                    {x1, top + 0.02f + height, -z1},
+                    {x0, top + 0.02f + height, -z0}}, rgb, Math.min(0.80f, alpha * 1.5f));
+        }
     }
 
     private static void ring(Frame f, Mat world, float inner, float outer, int rgb, float alpha) {
@@ -554,13 +600,26 @@ public final class KnifePreviewRender {
     }
 
     private static void flat(Frame f, Mat world, float[][] points, int rgb, float alpha) {
-        float[] colours = new float[12];
+        float[] colours = new float[16];
         for (int i = 0; i < 4; i++) {
-            colours[i * 3] = (rgb >> 16) & 0xFF;
-            colours[i * 3 + 1] = (rgb >> 8) & 0xFF;
-            colours[i * 3 + 2] = rgb & 0xFF;
+            colours[i * 4] = (rgb >> 16) & 0xFF;
+            colours[i * 4 + 1] = (rgb >> 8) & 0xFF;
+            colours[i * 4 + 2] = rgb & 0xFF;
+            colours[i * 4 + 3] = alpha;
         }
-        drawPolygon(f, world, points, colours, alpha, false);
+        drawPolygon(f, world, points, colours, false);
+    }
+
+    /** Same rim wall as Shockwaves: bottom vertices solid, top vertices gone. */
+    private static void wall(Frame f, Mat world, float[][] bottomEdge, int rgb, float alpha) {
+        float[] colours = new float[16];
+        for (int i = 0; i < 4; i++) {
+            colours[i * 4] = (rgb >> 16) & 0xFF;
+            colours[i * 4 + 1] = (rgb >> 8) & 0xFF;
+            colours[i * 4 + 2] = rgb & 0xFF;
+            colours[i * 4 + 3] = i < 2 ? alpha : 0f;
+        }
+        drawPolygon(f, world, bottomEdge, colours, false);
     }
 
     // ------------------------------------------------------------------- utils

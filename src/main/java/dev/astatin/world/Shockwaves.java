@@ -162,7 +162,12 @@ public final class Shockwaves {
                 if (boost > 0f) {
                     rgb = mix(rgb, 0xEAF6FF, Mth.clamp(boost, 0f, 1f));
                 }
+                // Per block jitter so the field reads as separate blocks instead
+                // of one flat wash of colour.
+                strength *= 0.82f + 0.36f * jitter(blockX, blockZ);
                 topFace(consumer, camera, blockX, top + 1, blockZ, rgb, strength);
+                rimWall(consumer, camera, blockX, top + 1, blockZ, fieldRadius,
+                        player.getX(), player.getZ(), rgb, strength);
             }
         }
 
@@ -175,6 +180,62 @@ public final class Shockwaves {
                 circle(consumer, camera, player.getX(), base + 0.01f, player.getZ(),
                         Math.max(0.2f, front - 0.18f), front + 0.10f, 0xEAF6FF, alpha * 1.5f * fade);
             }
+        }
+    }
+
+    private static final float[][] SIDES = {{1f, 0f}, {-1f, 0f}, {0f, 1f}, {0f, -1f}};
+
+    private static float jitter(int x, int z) {
+        int h = x * 374761393 + z * 668265263;
+        h = (h ^ (h >> 13)) * 1274126177;
+        h ^= h >> 16;
+        return (h & 0x7FFFFFF) / (float) 0x7FFFFFF;
+    }
+
+    /**
+     * A short translucent wall on the outward faces of the rim blocks: the field
+     * gets a visible blue edge that fades out with height instead of stopping as
+     * a flat stain on the grass.
+     */
+    private static void rimWall(VertexConsumer consumer, Vec3 camera, int x, int top, int z,
+                                float fieldRadius, double centerX, double centerZ,
+                                int rgb, float alpha) {
+        if (alpha < 0.01f) {
+            return;
+        }
+        int red = (rgb >> 16) & 0xFF;
+        int green = (rgb >> 8) & 0xFF;
+        int blue = rgb & 0xFF;
+        float height = 1.20f;
+        for (float[] side : SIDES) {
+            double nx = x + 0.5 + side[0];
+            double nz = z + 0.5 + side[1];
+            if (Math.hypot(nx - centerX, nz - centerZ) <= fieldRadius) {
+                continue;
+            }
+            float x0;
+            float z0;
+            float x1;
+            float z1;
+            if (side[0] != 0f) {
+                float plane = side[0] > 0f ? x + 1f : x;
+                x0 = plane;
+                x1 = plane;
+                z0 = z;
+                z1 = z + 1f;
+            } else {
+                float plane = side[1] > 0f ? z + 1f : z;
+                z0 = plane;
+                z1 = plane;
+                x0 = x;
+                x1 = x + 1f;
+            }
+            float bottom = top + 0.02f;
+            float fade = Math.min(0.80f, alpha * 1.5f);
+            vertex(consumer, camera, x0, bottom, z0, red, green, blue, fade);
+            vertex(consumer, camera, x1, bottom, z1, red, green, blue, fade);
+            vertex(consumer, camera, x1, bottom + height, z1, red, green, blue, 0f);
+            vertex(consumer, camera, x0, bottom + height, z0, red, green, blue, 0f);
         }
     }
 

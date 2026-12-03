@@ -121,12 +121,12 @@ public final class SwordModels {
     }
 
     // Slash keyframes: rest, wind up, peak wind up, cut, follow through, recover, rest.
-    private static final float[] SLASH_ROLL = {0f, -20f, -34f, 56f, 104f, 44f, 0f};
-    private static final float[] SLASH_PITCH = {0f, 10f, 20f, -26f, -44f, -14f, 0f};
-    private static final float[] SLASH_YAW = {0f, -8f, -14f, 22f, 34f, 10f, 0f};
-    private static final float[] SLASH_X = {0f, 0.010f, 0.020f, -0.050f, -0.090f, -0.030f, 0f};
-    private static final float[] SLASH_Y = {0f, 0.020f, 0.035f, -0.010f, -0.040f, -0.010f, 0f};
-    private static final float[] SLASH_Z = {0f, -0.020f, -0.030f, 0.030f, 0.050f, 0.020f, 0f};
+    private static final float[] SLASH_ROLL = {0f, -14f, -30f, -10f, 46f, 62f, 34f, 10f, 0f};
+    private static final float[] SLASH_PITCH = {0f, 6f, 14f, 4f, -22f, -30f, -12f, -2f, 0f};
+    private static final float[] SLASH_YAW = {0f, -6f, -12f, 0f, 16f, 24f, 12f, 2f, 0f};
+    private static final float[] SLASH_X = {0f, 0.008f, 0.016f, -0.004f, -0.045f, -0.062f, -0.030f, -0.008f, 0f};
+    private static final float[] SLASH_Y = {0f, 0.014f, 0.024f, 0.004f, -0.022f, -0.034f, -0.014f, -0.004f, 0f};
+    private static final float[] SLASH_Z = {0f, -0.012f, -0.022f, 0.006f, 0.028f, 0.034f, 0.016f, 0.004f, 0f};
 
     /** Cubic Hermite sample through evenly spaced keyframes. */
     private static float curve(float[] keys, float progress) {
