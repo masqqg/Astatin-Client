@@ -64,7 +64,7 @@ public final class Modules {
                 "A blocky blue field around you that ripples outwards when you jump.",
                 Category.VISUALS, false, false))
                 .add(Setting.slider("radius", "Radius", 6f, 2f, 12f, 1f, "b"))
-                .add(Setting.slider("alpha", "Opacity", 0.20f, 0.05f, 0.6f, 0.01f, ""))
+                .add(Setting.slider("alpha", "Opacity", 0.34f, 0.05f, 0.6f, 0.01f, ""))
                 .add(Setting.bool("ring", "Edge ring", true));
 
         add(new Module("clickgui", "ClickGUI", "Accent, glass and motion for the client menus.",

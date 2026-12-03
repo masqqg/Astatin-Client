@@ -20,8 +20,8 @@ import net.minecraft.world.phys.Vec3;
  * Jumping sends a brighter ring out through it.
  */
 public final class Shockwaves {
-    private static final int DEEP = 0x2F7DFF;
-    private static final int LIGHT = 0xA9DBFF;
+    private static final int DEEP = 0x1E63FF;
+    private static final int LIGHT = 0x5FB0FF;
     private static final int RING_SEGMENTS = 96;
 
     private static float time;
@@ -131,7 +131,7 @@ public final class Shockwaves {
         }
 
         float fieldRadius = module.number("radius", 6f);
-        float alpha = module.number("alpha", 0.20f);
+        float alpha = module.number("alpha", 0.34f);
         Vec3 camera = mc.gameRenderer.getMainCamera().position();
         VertexConsumer consumer = context.consumers().getBuffer(RenderTypes.debugQuads());
         float front = fieldRadius * pulse;
@@ -152,9 +152,9 @@ public final class Shockwaves {
                 float boost = 0f;
                 if (pulse < 1f) {
                     float gap = Math.abs((float) distance - front);
-                    boost = Math.max(0f, 1f - gap / 2.4f) * (1f - pulse);
+                    boost = Math.max(0f, 1f - gap / 1.4f) * (1f - pulse);
                 }
-                float strength = alpha * (0.62f * ripple + 0.85f * boost);
+                float strength = Mth.clamp(alpha * (0.95f + 0.15f * ripple + 0.9f * boost), 0f, 0.65f);
                 if (strength < 0.004f) {
                     continue;
                 }
@@ -169,7 +169,7 @@ public final class Shockwaves {
         if (module.bool("ring", true)) {
             float base = (float) (Mth.floor(player.getY()) + 0.03);
             circle(consumer, camera, player.getX(), base, player.getZ(), fieldRadius - 0.06f,
-                    fieldRadius + 0.02f, 0xBFE3FF, alpha * 0.85f);
+                    fieldRadius + 0.02f, 0xBFE3FF, alpha * 1.05f);
             if (pulse < 1f) {
                 float fade = 1f - pulse;
                 circle(consumer, camera, player.getX(), base + 0.01f, player.getZ(),

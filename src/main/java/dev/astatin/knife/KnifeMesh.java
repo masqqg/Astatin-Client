@@ -19,10 +19,11 @@ public final class KnifeMesh {
         public final float[] x = new float[4];
         public final float[] y = new float[4];
         public final float[] z = new float[4];
-        public final int argb;
+        /** One colour per corner, so a face can carry a baked lighting gradient. */
+        public final int[] colour = new int[4];
         final float depth;
 
-        private Quad(Vector3f a, Vector3f b, Vector3f c, Vector3f d, int argb) {
+        private Quad(Vector3f a, Vector3f b, Vector3f c, Vector3f d, int[] colours) {
             Vector3f[] corners = {a, b, c, d};
             float sum = 0f;
             for (int i = 0; i < 4; i++) {
@@ -30,9 +31,9 @@ public final class KnifeMesh {
                 y[i] = corners[i].y;
                 z[i] = corners[i].z;
                 sum += corners[i].z;
+                colour[i] = colours[i];
             }
             this.depth = sum * 0.25f;
-            this.argb = argb;
         }
     }
 
@@ -49,11 +50,27 @@ public final class KnifeMesh {
     }
 
     public void quad(Vector3f a, Vector3f b, Vector3f c, Vector3f d, int argb) {
-        quads.add(new Quad(a, b, c, d, argb));
+        quads.add(new Quad(a, b, c, d, new int[]{argb, argb, argb, argb}));
+    }
+
+    public void quad(Vector3f a, Vector3f b, Vector3f c, Vector3f d,
+                     int colourA, int colourB, int colourC, int colourD) {
+        quads.add(new Quad(a, b, c, d, new int[]{colourA, colourB, colourC, colourD}));
     }
 
     public void tri(Vector3f a, Vector3f b, Vector3f c, int argb) {
         quad(a, b, c, c, argb);
+    }
+
+    /**
+     * A cap triangle of a fan: the centre corner is lit brighter than the rim so
+     * a flat outline still reads as a beveled, forged surface.
+     */
+    private void fan(Vector3f center, Vector3f a, Vector3f b, int cap,
+                     float centerLight, float rimLight) {
+        int lit = shade(cap, centerLight);
+        int rim = shade(cap, rimLight);
+        quad(center, a, b, b, lit, rim, rim, rim);
     }
 
     /**
@@ -95,8 +112,8 @@ public final class KnifeMesh {
             Vector3f aFront = new Vector3f(halfThickness, a[1], a[0]);
 
             quad(aBack, bBack, bFront, aFront, shade(rim, light));
-            tri(frontCenter, aFront, bFront, shade(cap, 1.0f));
-            tri(backCenter, bBack, aBack, shade(cap, 0.70f));
+            fan(frontCenter, aFront, bFront, cap, 1.14f, 0.72f);
+            fan(backCenter, bBack, aBack, cap, 0.80f, 0.52f);
         }
     }
 
@@ -153,7 +170,8 @@ public final class KnifeMesh {
             Vector3f innerFront0 = new Vector3f(halfThickness, centerY + inner * sin0, centerZ + inner * cos0);
             Vector3f innerFront1 = new Vector3f(halfThickness, centerY + inner * sin1, centerZ + inner * cos1);
 
-            quad(outerFront0, outerFront1, innerFront1, innerFront0, shade(cap, 1.0f));
+            quad(outerFront0, outerFront1, innerFront1, innerFront0,
+                    shade(cap, 0.86f), shade(cap, 0.86f), shade(cap, 1.10f), shade(cap, 1.10f));
             quad(outerBack0, innerBack0, innerBack1, outerBack1, shade(cap, 0.70f));
             quad(outerBack0, outerBack1, outerFront1, outerFront0, shade(rim, 0.92f));
             quad(innerBack0, innerFront0, innerFront1, innerBack1, shade(rim, 0.62f));
@@ -177,8 +195,8 @@ public final class KnifeMesh {
             Vector3f front0 = new Vector3f(halfThickness, centerY + radius * sin0, centerZ + radius * cos0);
             Vector3f front1 = new Vector3f(halfThickness, centerY + radius * sin1, centerZ + radius * cos1);
 
-            tri(frontCenter, front0, front1, shade(cap, 1.0f));
-            tri(backCenter, back1, back0, shade(cap, 0.7f));
+            fan(frontCenter, front0, front1, cap, 1.16f, 0.78f);
+            fan(backCenter, back1, back0, cap, 0.82f, 0.54f);
             quad(back0, back1, front1, front0, shade(rim, 0.85f));
         }
     }

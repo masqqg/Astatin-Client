@@ -73,8 +73,16 @@ public final class SwordModels {
         boolean left = context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
         float swing = Mth.clamp(player.getAttackAnim(partial), 0f, 1f);
         boolean animated = module.bool("swing", true);
-        float scale = 0.85f * module.number("scale", 1f);
         KnifeModel model = KnifeModel.byIndex(module.choice("model", 0));
+        // Each model gets its own hold: the butterfly is longer, so it sits
+        // smaller and further left to keep the whole knife in frame.
+        boolean butterfly = model == KnifeModel.BUTTERFLY;
+        float yaw = butterfly ? -80f : -84f;
+        float pitch = butterfly ? -22f : -30f;
+        float roll = butterfly ? -26f : -40f;
+        float offsetX = butterfly ? -0.20f : -0.14f;
+        float offsetY = butterfly ? 0.24f : 0.16f;
+        float scale = (butterfly ? 0.85f : 0.80f) * module.number("scale", 1f);
 
         updateSway(player, dt, module.bool("sway", true));
         updateWalk(player, dt);
@@ -87,21 +95,21 @@ public final class SwordModels {
         if (left) {
             pose.scale(-1f, 1f, 1f);
         }
-        pose.translate(-0.035f, -0.015f + breath * 0.006f + bob * 0.014f,
+        pose.translate(offsetX, offsetY + breath * 0.006f + bob * 0.014f,
                 0.02f + bob * 0.010f);
-        pose.mulPose(Axis.YP.rotationDegrees(180f + 8f + swayYaw + bob * 4f));
-        pose.mulPose(Axis.XP.rotationDegrees(-4f + swayPitch + breath * 2.2f));
-        pose.mulPose(Axis.ZP.rotationDegrees(left ? -16f : 16f));
+        pose.mulPose(Axis.YP.rotationDegrees(yaw + swayYaw + bob * 4f));
+        pose.mulPose(Axis.XP.rotationDegrees(pitch + swayPitch + breath * 2.2f));
+        pose.mulPose(Axis.ZP.rotationDegrees(left ? -roll : roll));
 
         if (animated && swing > 0.0005f) {
             float lift = Ease.outCubic(Math.min(1f, swing / 0.30f));
             float sweep = Ease.inOutCubic(clamp01((swing - 0.16f) / 0.54f));
             float settle = Ease.outCubic(clamp01((swing - 0.64f) / 0.36f));
             float arc = sweep - settle;
-            pose.mulPose(Axis.ZP.rotationDegrees(-30f * lift + 128f * arc));
-            pose.mulPose(Axis.XP.rotationDegrees(22f * lift - 62f * arc));
-            pose.mulPose(Axis.YP.rotationDegrees(-16f * lift + 42f * arc));
-            pose.translate(-0.05f * arc, 0.025f * lift - 0.045f * arc, -0.14f * arc);
+            pose.mulPose(Axis.ZP.rotationDegrees(-26f * lift + 96f * arc));
+            pose.mulPose(Axis.XP.rotationDegrees(18f * lift - 42f * arc));
+            pose.mulPose(Axis.YP.rotationDegrees(-14f * lift + 30f * arc));
+            pose.translate(-0.04f * arc, 0.03f * lift - 0.03f * arc, 0.04f * arc);
         }
 
         pose.scale(scale, scale, scale);

@@ -14,6 +14,7 @@ public final class KnifeMeshes {
     private static final int BLADE = 0xFFCBD4DE;
     private static final int BLADE_EDGE = 0xFF8B95A2;
     private static final int SPINE = 0xFFE8EFF6;
+    private static final int EDGE_LIGHT = 0xFFF6FAFE;
     private static final int STEEL = 0xFFA6AFB8;
 
     // Butterfly materials: dark handles with the green inlay from the reference.
@@ -61,30 +62,45 @@ public final class KnifeMeshes {
         // Finger ring at the butt of the handle.
         mesh.ring(-0.278f, -0.352f, 0.088f, 0.055f, 0.030f, HANDLE, HANDLE_EDGE, 18);
 
-        // Blade: a crescent talon that hooks up towards the tip.
+        // Blade: a slim crescent talon. The spine runs down the outside, the
+        // cutting edge is the concave inside, and both meet in a sharp point.
         float[][] blade = {
-                {0.040f, -0.030f},
-                {0.140f, -0.055f},
-                {0.245f, -0.045f},
-                {0.335f, 0.005f},
-                {0.395f, 0.085f},
-                {0.415f, 0.190f},
+                {0.030f, 0.010f},
+                {0.120f, -0.020f},
+                {0.220f, -0.030f},
+                {0.310f, -0.005f},
+                {0.372f, 0.055f},
+                {0.405f, 0.140f},
+                {0.408f, 0.225f},
                 {0.395f, 0.300f},
-                {0.355f, 0.275f},
-                {0.325f, 0.165f},
-                {0.275f, 0.075f},
-                {0.185f, 0.020f},
-                {0.075f, 0.008f}
+                {0.372f, 0.345f},
+                {0.352f, 0.290f},
+                {0.340f, 0.205f},
+                {0.305f, 0.120f},
+                {0.245f, 0.055f},
+                {0.160f, 0.015f},
+                {0.065f, 0.012f}
         };
         mesh.extrude(blade, 0.0135f, BLADE, BLADE_EDGE);
 
+        // Honed edge line down the middle of the blade, kept short so it never
+        // pokes out of the silhouette near the point.
+        float[][] edge = {
+                {0.330f, 0.150f},
+                {0.295f, 0.090f},
+                {0.230f, 0.040f},
+                {0.140f, 0.014f}
+        };
+        mesh.bar(edge, 0.007f, 0.0165f, EDGE_LIGHT, BLADE_EDGE);
+
         // Bright spine ridge along the back of the blade.
         float[][] spine = {
-                {0.060f, 0.022f},
-                {0.160f, 0.032f},
-                {0.260f, 0.086f},
-                {0.340f, 0.190f},
-                {0.388f, 0.288f}
+                {0.070f, 0.002f},
+                {0.170f, -0.012f},
+                {0.270f, 0.010f},
+                {0.345f, 0.075f},
+                {0.385f, 0.170f},
+                {0.388f, 0.250f}
         };
         mesh.bar(spine, 0.008f, 0.0165f, SPINE, BLADE_EDGE);
 
@@ -126,6 +142,14 @@ public final class KnifeMeshes {
         };
         mesh.bar(grind, 0.007f, 0.0125f, GREEN_LIGHT, GREEN_EDGE);
 
+        // Bright edge along the cutting side of the blade.
+        mesh.bar(new float[][]{
+                {0.070f, -0.016f},
+                {0.220f, -0.022f},
+                {0.400f, -0.022f},
+                {0.580f, -0.004f}
+        }, 0.006f, 0.0135f, 0xFFB7F5D4, GREEN_EDGE);
+
         // Two handles rotated around the pivot, the classic open butterfly V.
         float[][] handle = {
                 {0.030f, 0.000f},
@@ -144,16 +168,13 @@ public final class KnifeMeshes {
             mesh.bar(KnifeMesh.rotated(handle, angle), 0.058f, 0.026f,
                     BUTTERFLY_HANDLE, BUTTERFLY_EDGE);
             mesh.bar(KnifeMesh.rotated(inlay, angle), 0.022f, 0.0285f, GREEN, GREEN_EDGE);
+            // Butt screw, rotated with its handle so it stays on the handle tip.
+            float[] butt = KnifeMesh.rotated(new float[][]{{-0.300f, -0.120f}}, angle)[0];
+            mesh.disc(butt[0], butt[1], 0.016f, 0.033f, STEEL, BUTTERFLY_EDGE, 8);
         }
 
-        // Pivot screws: one at the hinge, one at each handle butt.
+        // Pivot screw at the hinge.
         mesh.disc(0.010f, 0.000f, 0.030f, 0.042f, STEEL, BUTTERFLY_EDGE, 12);
-        float[][] butt = {
-                {-0.300f, -0.120f},
-                {-0.298f, 0.112f}
-        };
-        mesh.disc(butt[0][0], butt[0][1], 0.016f, 0.033f, STEEL, BUTTERFLY_EDGE, 8);
-        mesh.disc(butt[1][0], butt[1][1], 0.016f, 0.033f, STEEL, BUTTERFLY_EDGE, 8);
 
         butterfly = mesh.sort();
         return butterfly;
