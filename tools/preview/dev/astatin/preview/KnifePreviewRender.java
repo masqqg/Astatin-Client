@@ -4,7 +4,14 @@ import dev.astatin.knife.KnifeMesh;
 import dev.astatin.knife.KnifeMeshes;
 import dev.astatin.knife.KnifeModel;
 
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageTypeSpecifier;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.metadata.IIOMetadata;
+import javax.imageio.metadata.IIOMetadataNode;
+import javax.imageio.stream.ImageOutputStream;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.Arrays;
@@ -383,6 +390,38 @@ public final class KnifePreviewRender {
 
     // ------------------------------------------------------------------ poses
 
+    // The same slash tracks as SwordModels.
+    private static final float[] SLASH_ROLL = {0f, -20f, -34f, 56f, 104f, 44f, 0f};
+    private static final float[] SLASH_PITCH = {0f, 10f, 20f, -26f, -44f, -14f, 0f};
+    private static final float[] SLASH_YAW = {0f, -8f, -14f, 22f, 34f, 10f, 0f};
+    private static final float[] SLASH_X = {0f, 0.010f, 0.020f, -0.050f, -0.090f, -0.030f, 0f};
+    private static final float[] SLASH_Y = {0f, 0.020f, 0.035f, -0.010f, -0.040f, -0.010f, 0f};
+    private static final float[] SLASH_Z = {0f, -0.020f, -0.030f, 0.030f, 0.050f, 0.020f, 0f};
+
+    static float curve(float[] keys, float progress) {
+        int last = keys.length - 1;
+        float x = clamp01(progress) * last;
+        int index = Math.min(last - 1, (int) Math.floor(x));
+        float f = x - index;
+        float f2 = f * f;
+        float f3 = f2 * f;
+        float p0 = keys[index];
+        float p1 = keys[index + 1];
+        float m0 = tangent(keys, index);
+        float m1 = tangent(keys, index + 1);
+        return (2f * f3 - 3f * f2 + 1f) * p0
+                + (f3 - 2f * f2 + f) * m0
+                + (-2f * f3 + 3f * f2) * p1
+                + (f3 - f2) * m1;
+    }
+
+    static float tangent(float[] keys, int index) {
+        if (index <= 0 || index >= keys.length - 1) {
+            return 0f;
+        }
+        return (keys[index + 1] - keys[index - 1]) * 0.5f;
+    }
+
     /** The pose chain from {@code SwordModels}, plus the swing curve. */
     static Mat knifePose(float yaw, float pitch, float roll, float scale, float swing) {
         Mat pose = Mat.id();
@@ -391,14 +430,10 @@ public final class KnifePreviewRender {
         pose = pose.rotX(pitch);
         pose = pose.rotZ(roll);
         if (swing > 0.0005f) {
-            float lift = outCubic(Math.min(1f, swing / 0.30f));
-            float sweep = inOutCubic(clamp01((swing - 0.16f) / 0.54f));
-            float settle = outCubic(clamp01((swing - 0.64f) / 0.36f));
-            float arc = sweep - settle;
-            pose = pose.rotZ(-26f * lift + 96f * arc);
-            pose = pose.rotX(18f * lift - 42f * arc);
-            pose = pose.rotY(-14f * lift + 30f * arc);
-            pose = pose.translate(-0.04f * arc, 0.03f * lift - 0.03f * arc, 0.04f * arc);
+            pose = pose.rotZ(curve(SLASH_ROLL, swing));
+            pose = pose.rotX(curve(SLASH_PITCH, swing));
+            pose = pose.rotY(curve(SLASH_YAW, swing));
+            pose = pose.translate(curve(SLASH_X, swing), curve(SLASH_Y, swing), curve(SLASH_Z, swing));
         }
         pose = pose.scale(scale);
         pose = pose.translate(0f, 0f, -0.02f);
@@ -621,8 +656,65 @@ public final class KnifePreviewRender {
         write(showcase(KnifeModel.KARAMBIT, 1200, 900), new File(directory, "knife-karambit-showcase.png"));
         write(showcase(KnifeModel.BUTTERFLY, 1200, 900), new File(directory, "knife-butterfly-showcase.png"));
         write(swingSheet(KnifeModel.KARAMBIT, 4, 2, 800, 450), new File(directory, "knife-swing.png"));
+        writeGif(swingFrames(KnifeModel.KARAMBIT, 640, 360, 24), new File(directory, "knife-swing.gif"), 35);
         write(shockwavesScene(1600, 900), new File(directory, "shockwaves.png"));
         System.out.println("wrote previews to " + directory.getAbsolutePath());
+    }
+
+    /** Every frame of the slash, for a GIF that shows the timing. */
+    static BufferedImage[] swingFrames(KnifeModel model, int width, int height, int count) {
+        BufferedImage[] frames = new BufferedImage[count];
+        for (int i = 0; i < count; i++) {
+            frames[i] = firstPerson(model, i / (float) count, width, height);
+        }
+        return frames;
+    }
+
+    static void writeGif(BufferedImage[] frames, File file, int delayMs) throws Exception {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("gif").next();
+        try (ImageOutputStream out = ImageIO.createImageOutputStream(file)) {
+            writer.setOutput(out);
+            writer.prepareWriteSequence(null);
+            for (BufferedImage frame : frames) {
+                ImageWriteParam param = writer.getDefaultWriteParam();
+                IIOMetadata metadata = writer.getDefaultImageMetadata(
+                        ImageTypeSpecifier.createFromRenderedImage(frame), param);
+                configureGif(metadata, delayMs);
+                writer.writeToSequence(new IIOImage(frame, null, metadata), param);
+            }
+            writer.endWriteSequence();
+        }
+        writer.dispose();
+        System.out.println("  " + file.getName() + " " + frames.length + " frames");
+    }
+
+    private static void configureGif(IIOMetadata metadata, int delayMs) throws Exception {
+        String format = metadata.getNativeMetadataFormatName();
+        IIOMetadataNode root = (IIOMetadataNode) metadata.getAsTree(format);
+        IIOMetadataNode control = node(root, "GraphicControlExtension");
+        control.setAttribute("disposalMethod", "none");
+        control.setAttribute("userInputFlag", "FALSE");
+        control.setAttribute("transparentColorFlag", "FALSE");
+        control.setAttribute("delayTime", String.valueOf(Math.max(2, delayMs / 10)));
+        control.setAttribute("transparentColorIndex", "0");
+        IIOMetadataNode extensions = node(root, "ApplicationExtensions");
+        IIOMetadataNode header = new IIOMetadataNode("ApplicationExtension");
+        header.setAttribute("applicationID", "NETSCAPE");
+        header.setAttribute("authenticationCode", "2.0");
+        header.setUserObject(new byte[]{0x1, 0x0, 0x0});
+        extensions.appendChild(header);
+        metadata.setFromTree(format, root);
+    }
+
+    private static IIOMetadataNode node(IIOMetadataNode root, String name) {
+        for (int i = 0; i < root.getLength(); i++) {
+            if (root.item(i).getNodeName().equalsIgnoreCase(name)) {
+                return (IIOMetadataNode) root.item(i);
+            }
+        }
+        IIOMetadataNode created = new IIOMetadataNode(name);
+        root.appendChild(created);
+        return created;
     }
 
     private static void write(BufferedImage image, File file) throws Exception {

@@ -3,7 +3,6 @@ package dev.astatin.knife;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.astatin.AstatinClient;
-import dev.astatin.animation.Ease;
 import dev.astatin.modules.Module;
 import dev.astatin.modules.Modules;
 import net.minecraft.client.Minecraft;
@@ -102,14 +101,14 @@ public final class SwordModels {
         pose.mulPose(Axis.ZP.rotationDegrees(left ? -roll : roll));
 
         if (animated && swing > 0.0005f) {
-            float lift = Ease.outCubic(Math.min(1f, swing / 0.30f));
-            float sweep = Ease.inOutCubic(clamp01((swing - 0.16f) / 0.54f));
-            float settle = Ease.outCubic(clamp01((swing - 0.64f) / 0.36f));
-            float arc = sweep - settle;
-            pose.mulPose(Axis.ZP.rotationDegrees(-26f * lift + 96f * arc));
-            pose.mulPose(Axis.XP.rotationDegrees(18f * lift - 42f * arc));
-            pose.mulPose(Axis.YP.rotationDegrees(-14f * lift + 30f * arc));
-            pose.translate(-0.04f * arc, 0.03f * lift - 0.03f * arc, 0.04f * arc);
+            // Each channel is a Hermite spline that starts and ends at rest with
+            // zero speed, so the slash winds up, whips across and settles without
+            // a hard turn anywhere. The channels peak at different times, which is
+            // what gives the motion its whip instead of a single rigid rotation.
+            pose.mulPose(Axis.ZP.rotationDegrees(curve(SLASH_ROLL, swing)));
+            pose.mulPose(Axis.XP.rotationDegrees(curve(SLASH_PITCH, swing)));
+            pose.mulPose(Axis.YP.rotationDegrees(curve(SLASH_YAW, swing)));
+            pose.translate(curve(SLASH_X, swing), curve(SLASH_Y, swing), curve(SLASH_Z, swing));
         }
 
         pose.scale(scale, scale, scale);
@@ -119,6 +118,40 @@ public final class SwordModels {
                 (submitted, consumer) -> KnifeRenderer.render(consumer, submitted, KnifeMeshes.get(model)));
         pose.popPose();
         return true;
+    }
+
+    // Slash keyframes: rest, wind up, peak wind up, cut, follow through, recover, rest.
+    private static final float[] SLASH_ROLL = {0f, -20f, -34f, 56f, 104f, 44f, 0f};
+    private static final float[] SLASH_PITCH = {0f, 10f, 20f, -26f, -44f, -14f, 0f};
+    private static final float[] SLASH_YAW = {0f, -8f, -14f, 22f, 34f, 10f, 0f};
+    private static final float[] SLASH_X = {0f, 0.010f, 0.020f, -0.050f, -0.090f, -0.030f, 0f};
+    private static final float[] SLASH_Y = {0f, 0.020f, 0.035f, -0.010f, -0.040f, -0.010f, 0f};
+    private static final float[] SLASH_Z = {0f, -0.020f, -0.030f, 0.030f, 0.050f, 0.020f, 0f};
+
+    /** Cubic Hermite sample through evenly spaced keyframes. */
+    private static float curve(float[] keys, float progress) {
+        int last = keys.length - 1;
+        float x = clamp01(progress) * last;
+        int index = Math.min(last - 1, (int) Math.floor(x));
+        float f = x - index;
+        float f2 = f * f;
+        float f3 = f2 * f;
+        float p0 = keys[index];
+        float p1 = keys[index + 1];
+        float m0 = tangent(keys, index);
+        float m1 = tangent(keys, index + 1);
+        return (2f * f3 - 3f * f2 + 1f) * p0
+                + (f3 - 2f * f2 + f) * m0
+                + (-2f * f3 + 3f * f2) * p1
+                + (f3 - f2) * m1;
+    }
+
+    /** Slope between the neighbours, pinned to zero at both ends of the track. */
+    private static float tangent(float[] keys, int index) {
+        if (index <= 0 || index >= keys.length - 1) {
+            return 0f;
+        }
+        return (keys[index + 1] - keys[index - 1]) * 0.5f;
     }
 
     private static void updateSway(LocalPlayer player, float dt, boolean enabled) {
@@ -150,7 +183,9 @@ public final class SwordModels {
     private static void updateWalk(LocalPlayer player, float dt) {
         Vec3 motion = player.getDeltaMovement();
         double horizontal = Math.sqrt(motion.x * motion.x + motion.z * motion.z);
-        walkSpeed = (float) Mth.clamp(horizontal * 2.6, 0.0, 1.0);
+        // Eased towards the target so starting or stopping never snaps the bob.
+        float target = (float) Mth.clamp(horizontal * 2.6, 0.0, 1.0);
+        walkSpeed += (target - walkSpeed) * Math.min(1f, dt * 9f);
         if (walkSpeed > 0.02f) {
             walkPhase += dt * (6.5f + 7f * walkSpeed);
             if (walkPhase > 4096f) {
