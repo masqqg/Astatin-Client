@@ -120,6 +120,9 @@ public final class MenuLayout {
         if (setting.kind == Setting.Kind.COLOR) {
             return 42f + (openPicker == setting ? 110f : 0f);
         }
+        if (setting.kind == Setting.Kind.CHOICE) {
+            return 112f;
+        }
         return 36f;
     }
 
@@ -130,6 +133,14 @@ public final class MenuLayout {
         }
         Setting setting = module.settings.get(index);
         return new Frame(inspector.x() + 16f, y, inspector.w() - 32f, settingHeight(module, setting, openPicker));
+    }
+
+    /** One picture tile inside a choice setting (the knife model picker). */
+    public Frame choiceTile(Frame row, int index, int count) {
+        int tiles = Math.max(1, count);
+        float gap = 8f;
+        float width = (row.w() - gap * (tiles - 1)) / tiles;
+        return new Frame(row.x() + index * (width + gap), row.y() + 20f, width, 76f);
     }
 
     public Frame sliderTrack(Frame row) {

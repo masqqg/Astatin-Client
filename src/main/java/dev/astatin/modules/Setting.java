@@ -4,7 +4,7 @@ import dev.astatin.theme.Theme;
 
 public final class Setting {
     public enum Kind {
-        BOOL, SLIDER, COLOR
+        BOOL, SLIDER, COLOR, CHOICE
     }
 
     public final String id;
@@ -18,6 +18,9 @@ public final class Setting {
     public boolean boolValue;
     public float value;
     public int color;
+    /** Labels for {@link Kind#CHOICE}; empty for every other kind. */
+    public String[] options = new String[0];
+    public int index;
 
     private String key = "";
 
@@ -40,6 +43,14 @@ public final class Setting {
     public static Setting slider(String id, String name, float initial, float min, float max, float step, String unit) {
         Setting setting = new Setting(id, name, Kind.SLIDER, min, max, step, unit);
         setting.value = initial;
+        return setting;
+    }
+
+    public static Setting choice(String id, String name, String[] options, int initial) {
+        String[] labels = options == null ? new String[0] : options;
+        Setting setting = new Setting(id, name, Kind.CHOICE, 0f, Math.max(1, labels.length - 1), 1f, "");
+        setting.options = labels;
+        setting.index = labels.length == 0 ? 0 : Math.max(0, Math.min(initial, labels.length - 1));
         return setting;
     }
 
@@ -67,7 +78,18 @@ public final class Setting {
         value = Theme.clamp(snapped, min, max);
     }
 
+    /** Steps the choice, wrapping around in both directions. */
+    public void cycleChoice(int direction) {
+        if (options.length == 0) {
+            return;
+        }
+        index = Math.floorMod(index + direction, options.length);
+    }
+
     public String displayValue() {
+        if (kind == Kind.CHOICE) {
+            return options.length == 0 ? "" : options[Math.min(index, options.length - 1)];
+        }
         if (kind == Kind.SLIDER) {
             if (step >= 1f) {
                 return String.valueOf(Math.round(value));

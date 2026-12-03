@@ -19,6 +19,7 @@ public final class ConfigData {
     public Map<String, Boolean> enabled = new LinkedHashMap<>();
     public Map<String, Float> numbers = new LinkedHashMap<>();
     public Map<String, Integer> colors = new LinkedHashMap<>();
+    public Map<String, Integer> choices = new LinkedHashMap<>();
 
     public static final class HudState {
         public String id = "";

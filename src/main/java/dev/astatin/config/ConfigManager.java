@@ -35,6 +35,9 @@ public final class ConfigManager {
                     if (data.colors == null) {
                         data.colors = new java.util.LinkedHashMap<>();
                     }
+                    if (data.choices == null) {
+                        data.choices = new java.util.LinkedHashMap<>();
+                    }
                     return data;
                 }
             }

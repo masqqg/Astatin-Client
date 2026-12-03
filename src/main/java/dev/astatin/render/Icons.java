@@ -9,7 +9,7 @@ public final class Icons {
     public enum Glyph {
         HUD, VISUALS, INTERFACE, MISC, SEARCH, CLOSE, CHEVRON_DOWN, CHEVRON_RIGHT,
         CHECK, SLIDERS, EDIT, ARROW_LEFT, PLUS, MINUS, EYE, ZOOM, SPEED, SUN, GAUGE, KEY, SHIELD,
-        STAR, CROSSHAIR, CONTRAST
+        STAR, CROSSHAIR, CONTRAST, SWORD, WAVE
     }
 
     private Icons() {
@@ -136,6 +136,17 @@ public final class Icons {
                 r.line(cx, cy + h * 0.5f, cx, cy + h, lw, color);
                 r.line(cx - h, cy, cx - h * 0.5f, cy, lw, color);
                 r.line(cx + h * 0.5f, cy, cx + h, cy, lw, color);
+            }
+            case SWORD -> {
+                r.line(cx + h * 0.62f, cy - h * 0.62f, cx - h * 0.28f, cy + h * 0.30f, lw, color);
+                r.line(cx - h * 0.58f, cy + h * 0.02f, cx + h * 0.04f, cy + h * 0.62f, lw, color);
+                r.line(cx - h * 0.34f, cy + h * 0.46f, cx - h * 0.72f, cy + h * 0.86f, lw * 1.3f, color);
+            }
+            case WAVE -> {
+                for (int i = 0; i < 3; i++) {
+                    r.arc(cx, cy + h * 0.18f, size * (0.26f + i * 0.16f), 205f, 130f, false, lw, color);
+                }
+                r.circle(cx, cy + h * 0.18f, size * 0.07f, color);
             }
             case CONTRAST -> {
                 r.save();

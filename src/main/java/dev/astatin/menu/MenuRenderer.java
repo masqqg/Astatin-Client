@@ -1,6 +1,7 @@
 package dev.astatin.menu;
 
 import dev.astatin.animation.Anim;
+import dev.astatin.knife.KnifeModel;
 import dev.astatin.modules.Category;
 import dev.astatin.modules.Module;
 import dev.astatin.modules.Modules;
@@ -429,6 +430,8 @@ public final class MenuRenderer {
             case "clickgui" -> Icons.Glyph.INTERFACE;
             case "hudeditor" -> Icons.Glyph.EDIT;
             case "sprint" -> Icons.Glyph.SPEED;
+            case "swords" -> Icons.Glyph.SWORD;
+            case "shockwaves" -> Icons.Glyph.WAVE;
             default -> module.category == Category.HUD ? Icons.Glyph.HUD : Icons.Glyph.SLIDERS;
         };
     }
@@ -510,7 +513,28 @@ public final class MenuRenderer {
     }
 
     private void drawSetting(Render2D r, MenuState state, MenuLayout layout, Setting setting, Frame row) {
-        if (setting.kind == Setting.Kind.BOOL) {
+        if (setting.kind == Setting.Kind.CHOICE) {
+            r.textCenterY(setting.name, row.x(), row.y() + 10f, Fonts.medium(9.2f), Theme.TEXT_SOFT);
+            String hint = "RIGHT-CLICK TO SWITCH";
+            r.textTracked(hint, row.right() - r.trackedWidth(hint, Fonts.medium(6f), 0.8f),
+                    row.y() + 10f, Fonts.medium(6f), Theme.TEXT_MUTED, 0.8f);
+            int count = Math.max(1, setting.options.length);
+            for (int i = 0; i < count; i++) {
+                Frame tile = layout.choiceTile(row, i, count);
+                boolean active = setting.index == i;
+                r.roundRect(tile.x(), tile.y(), tile.right(), tile.bottom(), 9f,
+                        active ? Theme.accentSoft(0.10f) : 0x0AFFFFFF);
+                r.roundRectStroke(tile.x() + 0.5f, tile.y() + 0.5f, tile.right() - 0.5f,
+                        tile.bottom() - 0.5f, 9f, 1f,
+                        active ? Theme.accentSoft(0.55f) : 0x16FFFFFF);
+                int accentColor = active ? Theme.AMBER : Theme.TEXT_MUTED;
+                int mutedColor = active ? Theme.mix(Theme.TEXT_SOFT, Theme.AMBER, 0.22f) : Theme.TEXT_MUTED;
+                KnifePreview.draw(r, KnifeModel.byIndex(i), tile.x() + 6f, tile.y() + 5f,
+                        tile.w() - 12f, tile.h() - 24f, accentColor, mutedColor);
+                r.textCenteredTop(setting.options[i], tile.centerX(), tile.bottom() - 12f,
+                        Fonts.medium(7.6f), active ? Theme.TEXT : Theme.TEXT_MUTED);
+            }
+        } else if (setting.kind == Setting.Kind.BOOL) {
             r.textCenterY(setting.name, row.x(), row.y() + 13f, Fonts.medium(9.2f), Theme.TEXT_SOFT);
             drawToggle(r, new Frame(row.right() - 34f, row.y() + 4f, 34f, 18f),
                     setting.boolValue, "set." + setting.key());

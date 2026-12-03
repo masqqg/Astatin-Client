@@ -4,6 +4,7 @@ import dev.astatin.config.ConfigData;
 import dev.astatin.hud.HudData;
 import dev.astatin.hud.HudElement;
 import dev.astatin.hud.HudManager;
+import dev.astatin.knife.KnifeModel;
 import dev.astatin.theme.Theme;
 
 import java.util.ArrayList;
@@ -51,6 +52,20 @@ public final class Modules {
         add(new Module("vignette", "Vignette", "A soft cinematic darkening around the edges of the screen.",
                 Category.VISUALS, false, false))
                 .add(Setting.slider("strength", "Strength", 0.22f, 0f, 0.5f, 0.02f, ""));
+
+        add(new Module("swords", "Sword Models",
+                "Replaces your sword with a karambit or butterfly knife and slashes with it.",
+                Category.VISUALS, false, false))
+                .add(Setting.choice("model", "Knife model", KnifeModel.labels(), 0))
+                .add(Setting.bool("swing", "Slash animation", true))
+                .add(Setting.bool("sway", "Idle sway", true))
+                .add(Setting.slider("scale", "Size", 1f, 0.6f, 1.6f, 0.05f, "x"));
+        add(new Module("shockwaves", "Shockwaves",
+                "A blocky blue field around you that ripples outwards when you jump.",
+                Category.VISUALS, false, false))
+                .add(Setting.slider("radius", "Radius", 6f, 2f, 12f, 1f, "b"))
+                .add(Setting.slider("alpha", "Opacity", 0.20f, 0.05f, 0.6f, 0.01f, ""))
+                .add(Setting.bool("ring", "Edge ring", true));
 
         add(new Module("clickgui", "ClickGUI", "Accent, glass and motion for the client menus.",
                 Category.INTERFACE, true, false))
@@ -152,6 +167,11 @@ public final class Modules {
                     if (value != null) {
                         setting.value = Theme.clamp(value, setting.min, setting.max);
                     }
+                } else if (setting.kind == Setting.Kind.CHOICE) {
+                    Integer value = config.choices.get(setting.key());
+                    if (value != null && setting.options.length > 0) {
+                        setting.index = Math.floorMod(value, setting.options.length);
+                    }
                 } else {
                     Integer value = config.colors.get(setting.key());
                     if (value != null) {
@@ -178,6 +198,8 @@ public final class Modules {
                     config.enabled.put(setting.key(), setting.boolValue);
                 } else if (setting.kind == Setting.Kind.SLIDER) {
                     config.numbers.put(setting.key(), setting.value);
+                } else if (setting.kind == Setting.Kind.CHOICE) {
+                    config.choices.put(setting.key(), setting.index);
                 } else {
                     config.colors.put(setting.key(), setting.color);
                 }

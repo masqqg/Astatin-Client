@@ -164,6 +164,17 @@ public final class AstatinClickGuiScreen extends Screen {
                         AstatinClient.markDirty();
                         return true;
                     }
+                    if (setting.kind == Setting.Kind.CHOICE) {
+                        int count = Math.max(1, setting.options.length);
+                        for (int option = 0; option < count; option++) {
+                            if (layout.choiceTile(row, option, count).contains(event.x(), event.y())) {
+                                setting.index = option;
+                                AstatinClient.markDirty();
+                                return true;
+                            }
+                        }
+                        return true;
+                    }
                     if (setting.kind == Setting.Kind.SLIDER) {
                         draggingSlider = setting;
                         applySlider(module, setting, event.x(), layout);
@@ -207,6 +218,21 @@ public final class AstatinClickGuiScreen extends Screen {
                 state.openPicker = null;
             }
             return false;
+        }
+        // Right-clicking the model row switches to the next knife right away.
+        if (event.button() == 1 && state.selected != null) {
+            Module module = state.selected;
+            for (int i = 0; i < module.settings.size(); i++) {
+                Setting setting = module.settings.get(i);
+                if (setting.kind != Setting.Kind.CHOICE) {
+                    continue;
+                }
+                if (layout.settingRow(module, i, state.openPicker).contains(event.x(), event.y())) {
+                    setting.cycleChoice(1);
+                    AstatinClient.markDirty();
+                    return true;
+                }
+            }
         }
         return super.mouseClicked(event, doubleClick);
     }

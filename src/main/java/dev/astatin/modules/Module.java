@@ -55,6 +55,11 @@ public final class Module {
         return setting == null ? fallback : setting.value;
     }
 
+    public int choice(String id, int fallback) {
+        Setting setting = setting(id);
+        return setting == null ? fallback : setting.index;
+    }
+
     public int color(String id, int fallback) {
         Setting setting = setting(id);
         return setting == null ? fallback : setting.color;

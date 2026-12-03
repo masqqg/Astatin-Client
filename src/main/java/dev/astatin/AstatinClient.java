@@ -17,11 +17,13 @@ import dev.astatin.render.UiSurface;
 import dev.astatin.render.VanillaBackend;
 import dev.astatin.theme.Fonts;
 import dev.astatin.title.AstatinTitleScreen;
+import dev.astatin.world.Shockwaves;
 import dev.astatin.theme.Theme;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -85,6 +87,7 @@ public final class AstatinClient implements ClientModInitializer {
                 InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick(client));
+        WorldRenderEvents.BEFORE_TRANSLUCENT.register(Shockwaves::render);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             persist();
             UiSurface renderer = renderer();
@@ -167,6 +170,8 @@ public final class AstatinClient implements ClientModInitializer {
                     && mc.screen == null && mc.level != null && !mc.options.hideGui;
             ZOOM.hold(held, zoom.number("amount", 4f), zoom.number("smoothness", 0.55f));
         }
+
+        Shockwaves.tick(mc);
 
         Module fullbrightModule = module("fullbright");
         fullbright = fullbrightModule != null && fullbrightModule.enabled;
